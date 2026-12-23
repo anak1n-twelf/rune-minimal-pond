@@ -1,0 +1,24 @@
+#:schema ../plugin.schema.json
+id = "minimal-pond"
+name = "Minimal Pond"
+version = "0.2.0"
+contract = "1.22"
+authors = ["anak1n-twelf"]
+license = "MIT"
+homepage = "https://github.com/anak1n-twelf/rune-minimal-pond"
+description = "Photo wallpaper behind the OpenCode Rune window with frosted-glass panels: a window WGSL shader plus the Minimal Pond dark theme, a quick popover and settings."
+# Rune default-denies privileged host capabilities. The window shader (Shaders.Create,
+# Shaders.Uniforms/SetUniforms, Shaders.SetWindowShader("window")) needs the high-impact
+# "shaders" capability. Everything else is unprivileged: Workspace.PickFileAsync/StatAsync
+# (read-only workspace picker), Workspace.ReadBytesAsync + Images.LoadWorkspace/Load/State
+# (workspace-confined image, kept as a data: URL in the plugin store),
+# Store, Theme, I18n, Toast, Popover, Layout and Theme.SetScheme. No Process, Http, Server,
+# Secrets, Files, Clipboard or write capability is requested.
+capabilities = ["shaders"]
+
+[[stores]]
+name = "prefs"
+
+# A copy of the wallpaper (data: URL) so it shows with no project open.
+[[stores]]
+name = "wallcache"

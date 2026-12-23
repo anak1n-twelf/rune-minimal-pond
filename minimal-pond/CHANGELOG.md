@@ -1,0 +1,50 @@
+# Changelog
+
+## 0.2.0 - 2026-12-23
+
+First public release.
+
+### Wallpaper
+- **Per-project wallpapers:** with a project open, "All projects / This project" above the preview gives it an image or link of its own; Settings lists the projects with their own wallpaper.
+- **https image link** as a wallpaper: paste an `https://` link and press Apply (max 8 MB, applied by the host). Links are loaded again at each launch, never stored as bytes, and are not contacted while the effect is off.
+- A copy of every file wallpaper (the default and each project's, up to 12 MB each) is kept in the plugin store, so the wallpaper shows at launch, on a new session and in every project. Changing one project's wallpaper no longer loses the copies of other projects; picking the same file again refreshes its copy; large pictures are not read again on every change.
+- The wallpaper returns after you minimise the window while it is still loading.
+- **Web pages** slider: let the wallpaper show through web pages in the right panel. At 0 they stay solid.
+- The wallpaper preview is a plain photo, without the real wallpaper behind its dark areas.
+
+### Glass and panels
+- **Cards** slider (0-100, default 24): a blur of its own behind Signal's cards, on top of the general blur. At 0, cards use the general blur.
+- Blur looks like frosted glass: 36 taps over a small copy of the photo, with a soft veil, fine grain and a light rim.
+- **Right panel** has its own slider, separate from the chat, and its frosted area follows the panel while you drag it.
+- Cards in the left sidebar sit a step above the sidebar instead of taking the chat's strength.
+- Pictures, avatars and filled buttons stay opaque; faint grey text and coloured avatars keep their colour.
+- Menus and popover shadows blend with the surface under them, and dialog and pill edges stay clean.
+- **Settings and dialogs** sliders: the wallpaper fades while Settings is open (this page never fades) and behind an open dialog.
+- The logo, the text above it and the composer fade in smoothly on a new session instead of flashing.
+
+### Signal (optional)
+- **Moving light** slider (0-100, default 60), which replaces Overlays: Signal's light is painted together with the wallpaper, behind the page's text and cards. It follows Signal's **Full page** switch.
+- Signal describes how its light is drawn, and hands over its picture and colours; Pond paints them. Nothing about Signal's themes is built into Pond.
+- Signal's themes fill the page even without a wallpaper.
+- **Signal 0.7.0 or later** is needed. Old versions such as 0.6.0 are not supported (no link between them).
+- Without Signal, Cards and Moving light do nothing; everything else works.
+
+### Logo and menus
+- **Logo** section: recolour the big blocky "opencode" logo on the new-session screen (five styles, or ten quick colours with the full palette and colour code behind "More colours"; opacity; wallpaper through it) and add centred text above it (text, size, height, colour, opacity, wallpaper through it, capital letters, weight and spacing).
+- **Redesigned quick panel:** three tabs (Wallpaper, Glass, Logo), a preview, sliders of equal length and the effect switch in its title bar. It hides the wallpaper and moving light behind it, and no longer asks for a wallpaper while a Signal theme fills the page.
+- **Title bar icon:** a plain neutral photo icon at the top right opens the quick panel. Hide it in Settings › Minimal Pond › Show button in the title bar; `Ctrl+Alt+Shift+M` always works.
+- The Settings page uses the app's own settings rows, so settings search jumps to each control. Text fields take typing in the quick panel while Settings is open too.
+
+### Start-up and performance
+- Faster start: a small shader paints the wallpaper, logo and frosted cards while the full one compiles behind it.
+- The wallpaper is restored after the window is covered or minimised.
+
+## 0.1.0 - 2026-12-21
+
+- First version of **Minimal Pond**: a photo wallpaper behind the OpenCode Rune window with frosted-glass panels.
+- Adds the **Minimal Pond** dark theme (`minimal-pond:minimal`): six background tokens use unique near-black colours so the shader can tell surfaces apart; the rest is inherited from OpenCode's default theme.
+- Window shader (`Shaders.SetWindowShader("window")`, WGSL, capability `shaders`): keeps the wallpaper sharp on the sidebar and title bar, blurs and dims it under the chat, panels, cards and composer, and screen-blends it so text stays crisp.
+- Live 64-float uniform block for strengths, blur, dim and the on/off switch.
+- Workspace wallpaper picker (PNG/JPG/WEBP/GIF, up to 32 MB), Pond Desktop presets (Subtle, Balanced, Glass, Solid), quick panel, Settings page and commands.
+- Status notices for a missing Shaders service, another theme, the light scheme, compiling, failure, effect off and no wallpaper.
+- English and Spanish locales; MIT license.

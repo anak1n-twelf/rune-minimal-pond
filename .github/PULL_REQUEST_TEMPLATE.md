@@ -1,0 +1,13 @@
+## Summary
+
+## Test plan
+
+- [ ] Loaded the plugin in OpenCode Rune and looked at the screen I changed
+- [ ] The plugin is JS only; no `.luau` files were added
+- [ ] New user-facing strings are in `minimal-pond/locales/en.json` and `minimal-pond/locales/es.json`, with the same keys
+- [ ] `sh dev/check.sh` passes
+- [ ] No real session ids, session data, credentials, or personal paths
+
+## License
+
+This contribution is submitted under the MIT License in `LICENSE`.
