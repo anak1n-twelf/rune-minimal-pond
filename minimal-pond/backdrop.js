@@ -23,6 +23,7 @@ M.FRAME = ["#181B22", "#181C21"];
 M.OFF_SECONDS = 0.15;
 // Signal's screens keep their colours a little after the route changes: the last frame is still up.
 const LINGER_MS = 700;
+const GONE_MS = 1000; // Signal missing for this long has been turned off
 const FRAME = 1 / 60;
 const RISE_SECONDS = 0.9;
 
@@ -100,7 +101,7 @@ M.values = function (c, light, amount, shown) {
 
 // host: { painting() shader compiled and on, animated() a Signal screen is up, visible(), amount(),
 // push(values|null) writes every uniform, tick(values) only the ones that move, scene() the light is drawn
-// in another way }
+// in another way, signal() Signal came or went (see here) }
 M.create = function (ctx, host) {
 	let contracts = null;
 	try {
@@ -118,6 +119,32 @@ M.create = function (ctx, host) {
 	let seenAt = 0;
 	let last = Date.now();
 	const clocks = M.clocks();
+
+	// Whether Signal is running: it describes its light for as long as it does. It swaps that value for a
+	// new one now and then, so only an absence that lasts counts.
+	let present = false;
+	let goneAt = 0;
+	function describes() {
+		try {
+			return sceneLive !== null && M.readScene(sceneLive.Get()) !== null;
+		} catch (e) {
+			return false;
+		}
+	}
+	function lookForSignal(now) {
+		const here = describes();
+		if (here || !present) {
+			goneAt = 0;
+		} else if (goneAt === 0) {
+			goneAt = now;
+		}
+		if (here !== present && (here || now - goneAt >= GONE_MS)) {
+			present = here;
+			if (typeof host.signal === "function") {
+				host.signal();
+			}
+		}
+	}
 
 	function follow() {
 		let raw = null;
@@ -191,6 +218,7 @@ M.create = function (ctx, host) {
 		try {
 			sceneLive = contracts.Use(M.SCENE);
 			followScene();
+			present = scene !== null;
 			sceneLive.Changed.Connect(() => {
 				if (!disposed && followScene()) {
 					host.scene();
@@ -233,6 +261,7 @@ M.create = function (ctx, host) {
 					show();
 				}
 				const now = Date.now();
+				lookForSignal(now);
 				const values = current();
 				const moving = values !== null && painting && host.amount() > 0 && host.animated() && host.visible() && (values.kind > 0 || light.mist > 0) && !(light.still && clocks.rise >= 1);
 				if (moving) {
@@ -256,6 +285,8 @@ M.create = function (ctx, host) {
 		restart: restart,
 		scene: () => scene,
 		linked: () => sceneLive !== null,
+		// Signal is running now. scene() keeps the last one seen, this does not.
+		here: () => present,
 		// The picture the light needs now, or "".
 		art: () => (light !== null && light.art && scene !== null ? scene.art : ""),
 		// Signal has a light to paint: reason enough to paint the page without a wallpaper.

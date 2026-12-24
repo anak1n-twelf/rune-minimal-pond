@@ -48,7 +48,9 @@ function load(opts) {
 		},
 		retry() {},
 		dispose() {},
-		setPreview() {},
+		setPreview(on) {
+			events.push("preview:" + on);
+		},
 		setSide() {},
 		setPage() {},
 		setReduce() {},
@@ -90,6 +92,7 @@ function load(opts) {
 		Popover: {
 			Toggle: (spec) => {
 				toggles.push(spec);
+				events.push("toggle");
 				open = open[spec.id] === true ? {} : { [spec.id]: true };
 			},
 			Close: () => {
@@ -275,6 +278,18 @@ old.actions.set("titlebar", false);
 old.actions.set("titlebar", true);
 ok(old.commands.toggle !== undefined && old.adds() === 0, "throwing titlebar.end slot leaves the plugin working");
 old.restore();
+
+// The shader hears of the quick panel before Rune opens it, or the wallpaper shows through it for a moment.
+{
+	const seen = load({ prefs: {} });
+	seen.events.length = 0;
+	seen.commands.toggle.run();
+	ok(seen.events.indexOf("preview:true") === 0 && seen.events.indexOf("toggle") === 1, "the shader is told before the panel opens", seen.events.join(","));
+	seen.events.length = 0;
+	seen.commands.toggle.run();
+	ok(seen.events.join(",") === "toggle", "closing leaves it to the poll", seen.events.join(","));
+	seen.restore();
+}
 
 // Picking the same wallpaper path again forgets, patches and refreshes.
 (async () => {

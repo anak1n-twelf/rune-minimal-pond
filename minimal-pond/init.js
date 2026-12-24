@@ -139,7 +139,7 @@ module.exports = plugin.defineWindow((ctx) => {
 		syncTitlebar();
 		changed.Fire();
 		wallCache.ensure();
-		// Live GPU update: slot strengths, blur, dim, enabled and tokens go straight to the
+		// Live GPU update: slot strengths, frost, dim, enabled and tokens go straight to the
 		// uniform block; a changed wallpaper path starts decoding and binds when it lands.
 		effect.sync();
 	}
@@ -377,7 +377,21 @@ module.exports = plugin.defineWindow((ctx) => {
 		return theme !== null && theme !== undefined && typeof theme.SetScheme === "function";
 	}
 
+	// The shader hears of the panel before it opens: Rune still answers "closed" right after Toggle, and until
+	// the next poll the wallpaper would show through the panel. When it closes, the poll tells.
+	let panelAskedAt = 0;
+	function announcePanel() {
+		if (popover.IsOpen(POPOVER_ID) !== true) {
+			panelAskedAt = Date.now();
+			effect.setPreview(true);
+		}
+	}
+	function panelOpen() {
+		return popover.IsOpen(POPOVER_ID) === true || Date.now() - panelAskedAt < 500;
+	}
+
 	function togglePanel() {
+		announcePanel();
 		popover.Toggle({
 			id: POPOVER_ID,
 			anchorKey: ANCHOR_KEY,
@@ -385,12 +399,11 @@ module.exports = plugin.defineWindow((ctx) => {
 			align: "end",
 			gap: 8,
 		});
-		// At once, not at the next poll: the page would show through the panel for a moment.
-		effect.setPreview(popover.IsOpen(POPOVER_ID) === true);
 	}
 
 	// The titlebar button opens the same quick panel, anchored to itself.
 	function toggleTitlebarPanel() {
+		announcePanel();
 		popover.Toggle({
 			id: POPOVER_ID,
 			anchorKey: TITLEBAR_KEY,
@@ -399,7 +412,6 @@ module.exports = plugin.defineWindow((ctx) => {
 			align: "end",
 			gap: 8,
 		});
-		effect.setPreview(popover.IsOpen(POPOVER_ID) === true);
 	}
 
 	// Adds or withdraws the titlebar icon with the `titlebar` preference. Idempotent and guarded
@@ -636,7 +648,7 @@ module.exports = plugin.defineWindow((ctx) => {
 		let kind = "";
 		let menu = false;
 		try {
-			menu = popover.IsOpen(POPOVER_ID) === true;
+			menu = panelOpen();
 			const route = app !== null && typeof app.Route === "function" ? app.Route() : null;
 			kind = route !== null && route !== undefined && typeof route.kind === "string" ? route.kind : "";
 			menu = menu || (kind === "settings" && route.settingsPage === SETTINGS_PAGE);

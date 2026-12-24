@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 - 2026-12-24
+
+- **Frosted** slider (0-100) replaces Blur (0-40): one control for the blur, the milky veil, the fine grain and the light rim. Saved blur values are converted and give the same radius; presets stay the same presets. Going back to 0.2.0 resets the blur to its default.
+- Satin finish: the veil, grain and rim belong to the glass, not to the photo, so they also show on panels that let little of it through. The top edge catches more light.
+- **Readable sidebar and title bar on bright photos:** bright areas of the wallpaper level off there. Dark photos look the same.
+- **About half the GPU work per frame**, with the same look: plain areas skip the far probes and the soft blur takes 16 samples instead of 36. Measured at 3456 x 2234 on an RTX 5080: Balanced 14.8 to 7.5 ms, Subtle 21.2 to 12.2 ms. Not measured on a Mac.
+- The quick panel no longer shows the wallpaper through it for a moment when it opens.
+- With the quick panel open on Home, the search box keeps its glass; it turned solid, with bits of its letters repeated.
+- The start-up shader draws the same edges as the full one, so they no longer appear late.
+- **Fewer sliders, none repeated:** Cards was a second blur and is gone (cards keep its default). **Moving light** only shows while Signal is running.
+- **Quick panel:** Wallpaper has the picture, Frosted and Dim; Glass has the presets and a slider for each area, plus Moving light with Signal. The fades for Settings and dialogs are on the Settings page.
+
 ## 0.2.0 - 2026-12-23
 
 First public release.

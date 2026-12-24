@@ -5,7 +5,7 @@ const Prefs = require("./prefs");
 
 // Uniform floats read by the WGSL through rune_param(index):
 //   0 enabled, 1 deep strength, 2 chat/panel strength, 3 composer strength,
-//   4 blur radius (logical pt), 5 dim (0..1), 6 small wallpaper copy bound to t_tex1,
+//   4 blur radius (logical pt, from the Frosted slider: see Prefs.blurOf), 5 dim (0..1), 6 small wallpaper copy bound to t_tex1,
 //   7 width of the open right panel (logical pt, 0 = closed), 11 right panel strength
 //   (1, 2, 3 and 11 are already scaled down while Settings or a dialog is open: see reduce)
 //   36 logo enabled (0/1), 37..39 logo colour as straight sRGB 0..1, 40 logo opacity (0..1),
@@ -40,7 +40,7 @@ function uniformValues(prefs, active, small, sideWidth, reduce, logoHere, previe
 	out[1] = Prefs.clamp(Prefs.toNumber(prefs.sidebar) ?? 0, 0, 100) / 100;
 	out[2] = Prefs.clamp(Prefs.toNumber(prefs.chat) ?? 0, 0, 100) / 100;
 	out[3] = Prefs.clamp(Prefs.toNumber(prefs.composer) ?? 0, 0, 100) / 100;
-	out[4] = Prefs.clamp(Prefs.toNumber(prefs.blur) ?? 0, 0, Prefs.BLUR_MAX);
+	out[4] = Prefs.blurOf(prefs);
 	out[5] = Prefs.clamp(Prefs.toNumber(prefs.dim) ?? 0, 0, 100) / 100;
 	out[6] = small === true ? 1 : 0;
 	out[7] = Math.max(0, Prefs.toNumber(sideWidth) ?? 0);
@@ -84,7 +84,7 @@ function uniformValues(prefs, active, small, sideWidth, reduce, logoHere, previe
 	out[51] = entering === true ? 1 : 0;
 	out[52] = page === true ? 1 : 0;
 	out[53] = logo.pages / 100;
-	out[49] = Prefs.clamp(Prefs.toNumber(logo.cards) ?? 0, 0, Prefs.CARDS_MAX);
+	out[49] = Prefs.CARD_BLUR;
 	const keepK = 1 - Prefs.clamp(Prefs.toNumber(reduce) ?? 0, 0, 1);
 	out[1] *= keepK;
 	out[2] *= keepK;
@@ -285,9 +285,10 @@ fn mp_in_preview(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>) -
 
 // The plugin's own panel hides what is behind it. It is filled with one colour and ends in a strip
 // of another, 12 pt wide (ui.js, PANEL_MARKS), so a walk left in steps of 10 pt cannot miss either.
+// The strip must not be a colour OpenCode draws: #191b22 was, by chance, its search box on Home.
 fn mp_in_panel(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>) -> bool {
     let fill = vec3<f32>(0.0941176, 0.1058824, 0.1294118);
-    let edge = vec3<f32>(0.0980392, 0.1058824, 0.1333333);
+    let edge = vec3<f32>(0.0980392, 0.1058824, 0.1254902);
     let a = vec2<f32>(0.0, 4.0 * uvPt.y);
     let b = vec2<f32>(0.0, 9.0 * uvPt.y);
     let step = vec2<f32>(0.0, 14.0 * uvPt.y);
@@ -421,39 +422,74 @@ fn mp_small(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>) -> vec3<f32> {
     return s.rgb * s.a;
 }
 
-// 36 Gaussian-weighted taps on a golden-angle spiral out to two sigma. soft moves the taps
-// from the full wallpaper (small radii) to the small copy (large radii).
+// Gaussian-weighted taps on a golden-angle spiral out to two sigma: 36 over the wallpaper itself (small
+// radii), 16 over the small copy (large radii), which is already averaged and needs no more. soft mixes them.
 fn mp_wall_blur(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, sg: vec2<f32>, soft: f32) -> vec3<f32> {
+    let few = select(0, 16, soft > 0.001);
+    let all = few + select(0, 36, soft < 0.999);
     var acc = vec3<f32>(0.0, 0.0, 0.0);
+    var part = vec3<f32>(0.0, 0.0, 0.0);
     var sum = 0.0;
-    for (var i: i32 = 0; i < 36; i = i + 1) {
-        let r = 2.0 * sqrt((f32(i) + 0.5) / 36.0);
-        let a = f32(i) * 2.39996323;
+    for (var i: i32 = 0; i < all; i = i + 1) {
+        let small = i < few;
+        let j = f32(select(i - few, i, small));
+        let r = 2.0 * sqrt((j + 0.5) / select(36.0, 16.0, small));
+        let a = j * 2.39996323;
         let w = exp(-0.5 * r * r);
         let at = uv + vec2<f32>(cos(a), sin(a)) * r * sg;
-        var c = vec3<f32>(0.0, 0.0, 0.0);
-        if (soft < 0.999) { c += (1.0 - soft) * mp_wall(at, lo, hi); }
-        if (soft > 0.001) { c += soft * mp_small(at, lo, hi); }
-        acc += w * c;
+        if (small) { part += w * mp_small(at, lo, hi); } else { part += w * mp_wall(at, lo, hi); }
         sum += w;
+        if (i + 1 == few || i + 1 == all) {
+            acc += part / sum * select(1.0 - soft, soft, small);
+            part = vec3<f32>(0.0, 0.0, 0.0);
+            sum = 0.0;
+        }
     }
-    return acc / sum;
+    return acc;
 }
 
 fn mp_grain(p: vec2<f32>) -> f32 {
     return fract(sin(dot(p, vec2<f32>(12.9898, 78.233))) * 43758.5453) - 0.5;
 }
 
-// Frosted glass over the blurred wallpaper: richer colour, softer highlights so text stays
-// readable, a milky veil, fine grain and a light rim where the panel ends. f grows with blur.
-fn mp_frost(wall: vec3<f32>, f: f32, veil: f32, rim: f32, dim: f32, px: vec2<f32>) -> vec3<f32> {
+// How frosted a surface is for its blur radius: grows over the whole slider, never quite full.
+fn mp_matte(blurPt: f32) -> f32 { return 1.0 - exp(-max(blurPt, 0.0) / 14.0); }
+
+// The wallpaper as frosted glass lets it through: richer colour, softer highlights so text stays
+// readable over a bright photo.
+fn mp_frost(wall: vec3<f32>, f: f32, dim: f32) -> vec3<f32> {
     let lum = dot(wall, vec3<f32>(0.2126, 0.7152, 0.0722));
     var c = max(mix(vec3<f32>(lum, lum, lum), wall, 1.0 + 0.3 * f), vec3<f32>(0.0, 0.0, 0.0));
-    c = c / (1.0 + 0.8 * f * lum);
-    c = c * (1.0 - dim);
-    c += vec3<f32>(0.90, 0.96, 1.08) * veil * f;
-    c += vec3<f32>(1.0, 1.0, 1.0) * (rim * 0.10 * f + mp_grain(px) * 0.03 * f);
-    return max(c, vec3<f32>(0.0, 0.0, 0.0));
+    c = c / (1.0 + 1.2 * f * lum);
+    return c * (1.0 - dim);
+}
+
+// The glass itself: a milky veil, a grain just strong enough to hide banding, and a thin light rim
+// where the panel ends. It belongs to the pane, not to the photo, so it follows the panel's strength
+// k only by its square root (none on a solid panel) and still shows on one that lets little through.
+fn mp_satin(f: f32, rim: f32, k: f32, px: vec2<f32>) -> vec3<f32> {
+    let grain = 0.5 * (mp_grain(px) + mp_grain(px + vec2<f32>(61.0, 29.0)));
+    let c = vec3<f32>(0.90, 0.96, 1.08) * 0.09 + vec3<f32>(1.0, 1.0, 1.0) * (rim * 0.10 + grain * 0.03);
+    return c * f * sqrt(clamp(k, 0.0, 1.0));
+}
+
+// How much light the pane's edge catches, 0..1, from the eight probes 3.5 pt around: x = bare ground,
+// y = the bare page. Light falls from above, so the top edge (the three probes up) gets most of it.
+// Only a composer also ends at the page. Buttons and cards count for neither: they are not its edge.
+fn mp_edge(c: vec3<f32>, keep: f32) -> vec2<f32> {
+    let page = mp_near(c, mp_base()) || (keep < 0.999 && mp_dimmed(c, mp_base() * keep));
+    return vec2<f32>(mp_vote(c, keep).x, select(0.0, 1.0, page));
+}
+fn mp_rim(around: vec2<f32>, above: vec2<f32>, composer: bool) -> f32 {
+    let own = vec2<f32>(1.0, select(0.0, 1.0, composer));
+    return clamp(dot(around, own) * 0.075 + dot(above, own) / 6.0, 0.0, 1.0);
+}
+
+// The sharp photo behind the sidebar and title bar, already times its strength: dark and middle tones
+// pass as they are, bright ones level off at a luminance of 0.25, so text stays readable on any photo.
+fn mp_calm(c: vec3<f32>) -> vec3<f32> {
+    let lum = max(dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0);
+    return c * pow(1.0 + pow(lum / 0.25, 4.0), -0.25);
 }
 
 // Smoked glass: BetterUI's cards (its palette.js, POND) paint these two exact colours, the card and
@@ -654,9 +690,17 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let r2 = uvPt * 9.0;
     let r3 = uvPt * 20.0;
     // One device pixel around: texel centres, so flat areas and corners read exact colours.
+    let logoOn = rune_param(36u) > 0.5;
     var rings: array<MpRing, 4>;
+    var edgeAll = vec2<f32>(0.0, 0.0); // see mp_rim
+    var edgeUp = vec2<f32>(0.0, 0.0);
+    let center = mp_vote(c0, keep);
+    let calm = keep > 0.999 && rune_param(51u) < 0.5
+        && (center.x > 0.5 || mp_near(c0, mp_base()) || (center.z > 0.5 && !logoOn && rune_param(52u) < 0.5));
     for (var i: i32 = 0; i < 32; i = i + 1) {
         let n = i / 8;
+        // Plain ground, page or composer all around: nothing below reads the two far rings.
+        if (i == 16 && calm && dot(rings[0].votes.xyz, center.xyz) >= 3.0 && (center.x < 0.5 || rings[1].votes.x >= 7.0)) { break; }
         var r = lo * 2.83;
         if (n == 1) { r = r1; }
         if (n == 2) { r = r2; }
@@ -666,11 +710,18 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
         let vote = mp_vote(c, keep);
         let tinted = mp_tint(c, keep);
         rings[n].votes += vote;
+        if (n == 1) {
+            let e = mp_edge(c, keep);
+            edgeAll += e;
+            if (i % 8 > 4) { edgeUp += e; }
+        }
         rings[n].tint += tinted;
         if (mp_same(c, c0, 0.0025)) { rings[n].flat_ += 1.0; }
         if (mp_count(vote) < 0.5 && tinted < 0.5 && max(c.r, max(c.g, c.b)) > 0.18) { rings[n].pic += 1.0; }
-        if (mp_logo_colour(c)) { rings[n].logo += 1.0; rings[n].logoG += c.g; }
-        if (mp_logo_colour(c) || mp_logo_line(c) || mp_same(c, mp_base(), 0.003) || mp_text_cov(c) > 0.0) { rings[n].logoBay += 1.0; }
+        if (logoOn) {
+            if (mp_logo_colour(c)) { rings[n].logo += 1.0; rings[n].logoG += c.g; }
+            if (mp_logo_colour(c) || mp_logo_line(c) || mp_same(c, mp_base(), 0.003) || mp_text_cov(c) > 0.0) { rings[n].logoBay += 1.0; }
+        }
         if (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)) > 0.08) { rings[n].hue += 1.0; }
         if (keep < 0.999 && (mp_lift(c, mp_base()) || mp_lift(c, mp_layer1()))) { rings[n].high += 1.0; }
         if (mp_near(c, mp_card_fill())) { rings[n].card += 1.0; }
@@ -682,7 +733,6 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let g1 = rings[1];
     let v0 = g0.votes;
     let v1 = g1.votes;
-    let center = mp_vote(c0, keep);
     // The right panel has its own strength, and a web page in it another. Bare ground is neither.
     // Skipped when nothing would change: the search costs samples.
     var side: i32 = 0;
@@ -839,26 +889,23 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let sigma = uvPt * blurPt;
     var wp = vec3<f32>(0.0, 0.0, 0.0);
     var k = kb;
+    var frost = 0.0;
+    var rim = 0.0;
     if (cls == 0) {
         // Sidebar, title bar and the gaps between panels: sharp wallpaper, deep tint.
         wp = mp_wall(uv, lo, hi);
         k = kd;
     } else {
-        // One veil for panels and composer: their shadows mix both classes.
-        let veil = 0.06;
-        var rim = v1.x / 8.0;
-        if (cls == 2) {
-            k = kl;
-            rim = (v1.x + v1.y) / 8.0;
-        }
+        if (cls == 2) { k = kl; }
+        rim = mp_rim(edgeAll, edgeUp, cls == 2);
         if (sigma.x > 0.00001) {
             let soft = smoothstep(6.0, 16.0, blurPt) * clamp(rune_param(6u), 0.0, 1.0);
             wp = mp_wall_blur(uv, lo, hi, sigma, soft);
         } else {
             wp = mp_wall(uv, lo, hi);
         }
-        let frost = clamp(blurPt / 20.0, 0.0, 1.0);
-        wp = mp_frost(wp, frost, veil, clamp(rim, 0.0, 1.0), dim, floor(uv * u_rune.pixel_size));
+        frost = mp_matte(blurPt);
+        wp = mp_frost(wp, frost, dim);
     }
     // A field or a pressed button inside a menu or the composer (layer 02 on layer 01) belongs to
     // it: the first plain surface above and below says so. In the chat that surface is the page.
@@ -892,7 +939,10 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     if (isLogo) { k = k * clamp(rune_param(41u), 0.0, 1.0); }
     if (isText) { k = k * clamp(rune_param(46u), 0.0, 1.0); }
     let one = vec3<f32>(1.0, 1.0, 1.0);
-    var back = wp * k;
+    // Behind an open dialog k already holds the scrim once: the glass darkens as much as the rest.
+    let scrim = select(1.0, sqrt(keep), lit < 0.5);
+    var back = wp * k + mp_satin(frost, rim, k, floor(uv * u_rune.pixel_size)) * scrim;
+    if (cls == 0) { back = mp_calm(back); }
     if (glow > 0.0) {
         let light = mp_light(uv);
         back = back * (1.0 - mp_cover * glow);
@@ -971,19 +1021,34 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     }
     if (k <= 0.0001) { return rune_from_srgb(vec4<f32>(mix(cb, ink, inkA), 1.0)); }
     var wp = mp_wall(uv, lo, hi);
+    var frost = 0.0;
     var blurPt = max(rune_param(4u), 0.0);
     let uvPt = u_rune.scale / u_rune.pixel_size;
     if (smoked) { blurPt = max(blurPt, 20.0); }
     if (!smoked && rune_param(49u) > blurPt && mp_near(c0, mp_card_fill())) { blurPt = rune_param(49u); mp_haze = blurPt; }
+    var rim = 0.0;
     if (v.x < 0.5) {
+        // The same light on the edges as in the full shader, so nothing jumps when that one takes over.
+        var edgeAll = vec2<f32>(0.0, 0.0);
+        var edgeUp = vec2<f32>(0.0, 0.0);
+        for (var i: i32 = 0; i < 8; i = i + 1) {
+            let a = f32(i) * 0.78539816;
+            let e = mp_edge(mp_over_deep(rune_sample_srgb(clamp(uv + vec2<f32>(cos(a), sin(a)) * 3.5 * uvPt, lo, hi))), keep);
+            edgeAll += e;
+            if (i > 4) { edgeUp += e; }
+        }
+        rim = mp_rim(edgeAll, edgeUp, v.z > 0.5);
         if (blurPt > 0.01) {
             let soften = smoothstep(6.0, 16.0, blurPt) * clamp(rune_param(6u), 0.0, 1.0);
             wp = mp_wall_blur(uv, lo, hi, uvPt * blurPt, soften);
         }
-        wp = mp_frost(wp, clamp(blurPt / 20.0, 0.0, 1.0), 0.06, 0.0, clamp(rune_param(5u), 0.0, 1.0), floor(uv * u_rune.pixel_size));
+        frost = mp_matte(blurPt);
+        wp = mp_frost(wp, frost, clamp(rune_param(5u), 0.0, 1.0));
     }
     let one = vec3<f32>(1.0, 1.0, 1.0);
-    var back = wp * k;
+    let scrim = select(1.0, sqrt(keep), keep < 0.999 && v.w < 0.5);
+    var back = wp * k + mp_satin(frost, rim, k, floor(uv * u_rune.pixel_size)) * scrim;
+    if (v.x > 0.5) { back = mp_calm(back); }
     if (rune_param(54u) > 0.5 && v.x < 0.5 && v.z < 0.5) {
         let light = mp_light(uv);
         back = back * (1.0 - mp_cover);

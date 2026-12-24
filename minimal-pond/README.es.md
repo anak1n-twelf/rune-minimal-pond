@@ -42,20 +42,18 @@ Funciona por sí solo. Signal es opcional y ningún plugin necesita al otro.
   prioridad, y el enlace no se guarda como bytes.
 - **Controles de transparencia, 0-100** («cuánto fondo se ve»):
   - **Barra lateral** — barra lateral, barra de título y huecos entre paneles. 0 los deja sólidos;
-    100 muestra la foto nítida casi tal cual.
+    100 muestra la foto nítida. Sus zonas claras se moderan aquí para que el texto se lea.
   - **Chat** — página del chat, sus tarjetas y el panel inferior. 0 sólido; 100 la foto esmerilada
     completa.
   - **Panel derecho** — el panel lateral de la sesión, aparte del chat.
   - **Páginas web** — fondo visible a través de las páginas web abiertas en el panel derecho. 0
     (por defecto) las deja sólidas, como las dibuja su sitio.
   - **Mensaje** — el cuadro de mensaje y sus propios desplegables, en modo oscuro.
-- **Desenfoque** (0-40) y **Oscurecer** (0-100; oscurece el fondo solo bajo los paneles, así los
-  huecos siguen brillantes).
-- **Tarjetas** (0-100, 24 por defecto): desenfoque propio detrás de las tarjetas de Signal, encima
-  del desenfoque general, para que su texto y sus gráficos se lean bien sobre una foto nítida. Con
-  0, las tarjetas usan el desenfoque general.
+- **Esmerilado** (0-100): lo esmerilado que se ve el cristal. Difumina la foto y le da un acabado
+  satinado (velo, grano fino y un borde de luz). En 0, cristal transparente.
+- **Oscurecer** (0-100): oscurece el fondo solo bajo los paneles, no en los huecos.
 - **Luz en movimiento** (0-100, 60 por defecto): la luz del tema de Signal, pintada junto con el
-  fondo, detrás del texto y las tarjetas de la página. Sin Signal no hace nada.
+  fondo, detrás del texto y las tarjetas de la página. Solo aparece con Signal en marcha.
 - **Sección Logo**: recolorea el logo grande de bloques «opencode» de la pantalla de sesión nueva
   (cinco estilos de un clic, o diez colores rápidos con la paleta completa y el código tras «Más
   colores»; opacidad; fondo visto a través) y añade texto centrado encima (texto, tamaño, altura,
@@ -68,8 +66,8 @@ Funciona por sí solo. Signal es opcional y ningún plugin necesita al otro.
 - **Preajustes:** Sutil, Equilibrado (por defecto), Cristal y Sólido (tabla abajo).
 - **Interruptor**, y un aviso solo cuando algo impide ver el efecto (falta el tema, esquema claro,
   compilando, error, sin fondo).
-- **Página de Ajustes** (Ajustes › Minimal Pond), **panel rápido** con pestañas Fondo, Cristal y
-  Logo (`Ctrl+Alt+Shift+M` o la paleta de comandos) y **comandos**: mostrar panel
+- **Página de Ajustes** (Ajustes › Minimal Pond), **panel rápido** con pestañas Fondo, Cristal
+  y Logo (`Ctrl+Alt+Shift+M` o la paleta de comandos) y **comandos**: mostrar panel
   `Ctrl+Alt+Shift+M`, activar efecto `Ctrl+Alt+Shift+E`, abrir ajustes.
 - **Ayuda de tema y esquema.** Si el tema Minimal Pond está activo con esquema claro, un botón pasa
   el esquema a oscuro.
@@ -90,16 +88,17 @@ paleta de comandos también puede abrir el panel rápido.
 Signal es otro plugin para OpenCode Rune. Minimal Pond funciona sin él, y Signal no necesita
 Minimal Pond.
 
-Con **Signal 0.7.0 o posterior**, Minimal Pond añade dos controles para las pantallas de Signal:
+Con **Signal 0.7.0 o posterior**, Minimal Pond añade un control, visible solo con Signal en marcha:
 
 - **Luz en movimiento** pinta la luz de Signal junto con el fondo, detrás del texto y las tarjetas
   de la página. Sigue el interruptor **Página completa** de Signal.
-- **Tarjetas** da a las tarjetas de Signal su propio desenfoque, encima del desenfoque general.
+
+Las tarjetas de Signal tienen además algo más de desenfoque que el cristal que las rodea, para que su texto se lea bien.
 
 Signal describe cómo se dibuja su luz y entrega su imagen y sus colores; Pond los pinta. Pond no
 sabe nada de los temas de Signal.
 
-**Tarjetas y Luz en movimiento no hacen nada sin Signal.** Las versiones antiguas de Signal como
+Las versiones antiguas de Signal como
 0.6.0 no son compatibles: no hay enlace entre ellas.
 
 ## Instalar
@@ -174,13 +173,13 @@ shader de ventana del host (`Shaders.SetWindowShader("window")`, WGSL) más un t
 
    - Barra lateral, barra de título y huecos (`bg-deep`): fondo nítido, tinte casi negro.
    - Chat, panel lateral, panel inferior y tarjetas (`bg-base`, capas 02-04): el fondo desenfocado
-     (gaussiano de 36 tomas sobre una copia pequeña de la foto, con velo, grano y borde de cristal,
-     control `Desenfoque`, 0-40 pt) atenuado por el control `Oscurecer`.
+     (gaussiano de 16 tomas sobre una copia pequeña de la foto, con velo, grano y borde de cristal,
+     control `Esmerilado`, 0-100 para un radio de 0-40 pt) atenuado por el control `Oscurecer`.
    - Compositor y sus desplegables (`layer-01`): el mismo fondo desenfocado y atenuado con la
      fuerza del compositor.
 
 3. **Actualización en vivo.** Al arrastrar un control se llama a `Shaders.SetUniforms` sobre el
-   bloque de 64 floats vivo: fuerzas, desenfoque, atenuado y el interruptor cambian sin reconstruir
+   bloque de 64 floats vivo: fuerzas, esmerilado, atenuado y el interruptor cambian sin reconstruir
    vistas. El shader se compila de forma asíncrona (`Shaders.Status`): un shader sustituto pequeño
    pinta el fondo, el logo y las tarjetas esmeriladas mientras el completo se compila detrás. El
    texto dentro de la capa del shader se dibuja en una textura fuera de pantalla a resolución
@@ -209,9 +208,9 @@ sin proyecto y en cualquier otro proyecto.
   anidadas siguen el control Chat.
   Los menús, desplegables, diálogos y avisos se dibujan sobre el shader y quedan sólidos.
 
-- **Coste GPU.** Mientras la ventana se repinta, cada píxel muestrea la ventana una vez, más 32
-  muestras de sonda si no es una zona plana de token, y las zonas desenfocadas hacen 36 tomas del
-  fondo. Una ventana estática queda inactiva.
+- **Coste GPU.** Mientras la ventana se repinta, cada píxel muestrea la ventana entre 18 y 34 veces, y las
+  zonas desenfocadas hacen 16 tomas del fondo (52 con un Esmerilado bajo, como en Sutil, donde se
+  mezclan dos copias de la foto). Una ventana estática queda inactiva.
 - **Las fuentes y los iconos son los del host.** Solo Inter y OpenMono; solo nombres oficiales de
   icono (`photo`, `close`, `link`, `trash`, `settings-gear`); solo tokens semánticos de color.
 - **Una línea de diagnóstico** se registra por ventana al arrancar («minimal-pond: window shader
@@ -220,11 +219,11 @@ sin proyecto y en cualquier otro proyecto.
 
 ### Preajustes
 
-| Preajuste | Barra lateral y título | Chat, panel inferior y derecho | Compositor | Desenfoque |
+| Preajuste | Barra lateral y título | Chat, panel inferior y derecho | Compositor | Esmerilado |
 | --- | --- | --- | --- | --- |
-| Sutil | 40 | 10 | 20 | 12 |
-| Equilibrado (por defecto) | 70 | 25 | 45 | 18 |
-| Cristal | 90 | 45 | 75 | 26 |
+| Sutil | 40 | 10 | 20 | 30 |
+| Equilibrado (por defecto) | 70 | 25 | 45 | 45 |
+| Cristal | 90 | 45 | 75 | 65 |
 | Sólido | 0 | 0 | 0 | 0 |
 
 `Oscurecer` vale 30 por defecto y los preajustes no lo cambian.

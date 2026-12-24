@@ -15,7 +15,7 @@ const VALUE = Object.freeze({ size: 12, color: "text-weak", noWrap: true, mono: 
 // plain photo instead of letting the real wallpaper through its dark areas (shader.js mp_in_preview).
 const PREVIEW_MARKS = ["#181b22", "#181c21"];
 // The quick panel's fill and its right edge: the shader leaves the panel as drawn (mp_in_panel).
-const PANEL_MARKS = ["#181b21", "#191b22"];
+const PANEL_MARKS = ["#181b21", "#191b20"];
 const LABEL_W = 112;
 const CONTROL_W = 240;
 
@@ -131,7 +131,7 @@ function create(ctx, prefs, changed, actions, options) {
 	// the views and pushes the live uniform block to the window shader (zero rebuilds).
 	function slider(view, key, min, max) {
 		// A key saved before it existed falls back to its default, not to the minimum.
-		const stored = Prefs.toNumber(prefs.Get()[key]) ?? Prefs.toNumber(Prefs.DEFAULTS[key]);
+		const stored = key === "frost" ? Prefs.frostOf(prefs.Get()) : Prefs.toNumber(prefs.Get()[key]) ?? Prefs.toNumber(Prefs.DEFAULTS[key]);
 		const value = Prefs.clamp(stored === null ? min : stored, min, max);
 		const track = ui.slider({
 			key: "mp-slider-" + key,
@@ -216,7 +216,7 @@ function create(ctx, prefs, changed, actions, options) {
 
 	// Cards on the page, plain groups split by a hairline in the panel.
 	function groups(mode, list) {
-		const shown = list.map((g) => ({ title: g.title, rows: g.rows.filter(Boolean) })).filter((g) => g.rows.length > 0);
+		const shown = list.filter(Boolean).map((g) => ({ title: g.title, rows: g.rows.filter(Boolean) })).filter((g) => g.rows.length > 0);
 		if (mode === "page") {
 			return shown.map((g) => ui.settingsList({ title: g.title }, g.rows));
 		}
@@ -457,22 +457,24 @@ function create(ctx, prefs, changed, actions, options) {
 			});
 	}
 
-	// The picture and how it is treated under the panels.
+	// In the panel, how the picture is treated sits right under it; on the page it is with the glass.
 	function wallpaperGroups(view, mode) {
-		const row = (name, control) => line(mode, "mp-" + name, t("slider." + name + ".title"), t("slider." + name + ".description"), control);
-		// Without a photo, Blur and Dim have nothing to act on. The page keeps them: the search leads there.
-		const wall = effective();
-		const photo = mode === "page" || wall.path !== "" || wall.url !== "";
-		const treatment = [
-			photo ? row("blur", slider(view, "blur", 0, Prefs.BLUR_MAX)) : null,
-			row("cards", slider(view, "cards", 0, Prefs.CARDS_MAX)),
-			photo ? row("dim", slider(view, "dim", 0, Prefs.SECTION_LIMIT)) : null,
-			row("light", slider(view, "light", 0, Prefs.SECTION_LIMIT)),
-		].filter((node) => node !== null);
 		if (mode === "page") {
-			return [{ title: t("section.wallpaper"), rows: [wallpaperBlock(mode)].concat(treatment) }, { title: t("wallpaper.projects.title"), rows: projectRows() }];
+			return [{ title: t("section.wallpaper"), rows: [wallpaperBlock(mode)] }, { title: t("wallpaper.projects.title"), rows: projectRows() }];
 		}
-		return [{ rows: [wallpaperBlock(mode)] }, { rows: treatment }];
+		const row = (name, max) => line(mode, "mp-" + name, t("slider." + name + ".title"), t("slider." + name + ".description"), slider(view, name, 0, max));
+		// Without a photo, Frosted and Dim have nothing to act on.
+		const wall = effective();
+		const photo = wall.path !== "" || wall.url !== "";
+		return [
+			{ rows: [wallpaperBlock(mode)] },
+			{
+				rows: [
+					photo ? row("frost", Prefs.SECTION_LIMIT) : null,
+					photo ? row("dim", Prefs.SECTION_LIMIT) : null,
+				],
+			},
+		];
 	}
 
 	// ----- glass -----
@@ -481,14 +483,24 @@ function create(ctx, prefs, changed, actions, options) {
 		return textSegmented(view, "mp-preset-pick", Prefs.PRESET_IDS.map((id) => [id, t("preset." + id)]), Prefs.activePreset(prefs.Get()), (id) => actions.applyPreset(id));
 	}
 
-	function glassGroups(view, mode) {
+	// The window behind the quick panel shows each change as it is made. There, Frosted and Dim are under the
+	// picture (Wallpaper tab). The fades need Settings or a dialog open to be seen: only the page has them.
+	function glassGroups(view, mode, target) {
 		const row = (id, name, control) => line(mode, id, t("slider." + name + ".title"), t("slider." + name + ".description"), control);
 		const preset = mode === "page" ? wide(mode, "mp-preset", t("preset.title"), t("preset.description"), presetControl(view)) : ui.col({ key: "mp-preset", w: "full", pb: 4 }, [presetControl(view)]);
+		const main = {
+			title: t("section.effect"),
+			rows: [
+				preset,
+				mode === "page" ? row("mp-frost", "frost", slider(view, "frost", 0, Prefs.SECTION_LIMIT)) : null,
+				mode === "page" ? row("mp-dim", "dim", slider(view, "dim", 0, Prefs.SECTION_LIMIT)) : null,
+			],
+		};
 		return [
+			main,
 			{
-				title: t("section.effect"),
+				title: t("section.zones"),
 				rows: [
-					preset,
 					row("mp-sidebar", "sidebar", slider(view, "sidebar", 0, Prefs.SECTION_LIMIT)),
 					row("mp-chat", "chat", slider(view, "chat", 0, Prefs.SECTION_LIMIT)),
 					row("mp-side", "side", slider(view, "side", 0, Prefs.SECTION_LIMIT)),
@@ -496,13 +508,24 @@ function create(ctx, prefs, changed, actions, options) {
 					row("mp-composer", "composer", slider(view, "composer", 0, Prefs.SECTION_LIMIT)),
 				],
 			},
-			{
-				title: t("section.reduce"),
-				rows: [
-					line(mode, "mp-reduce-settings", t("reduce.settings.title"), t("reduce.settings.description"), slider(view, "reduceSettings", 0, Prefs.SECTION_LIMIT)),
-					line(mode, "mp-reduce-dialogs", t("reduce.dialogs.title"), t("reduce.dialogs.description"), slider(view, "reduceDialogs", 0, Prefs.SECTION_LIMIT)),
-				],
-			},
+			// The light does nothing without Signal. The search still finds it.
+			effect.signalHere() || target === "mp-light"
+				? {
+						title: t("section.signal"),
+						rows: [
+							row("mp-light", "light", slider(view, "light", 0, Prefs.SECTION_LIMIT)),
+						],
+					}
+				: null,
+			mode === "page"
+				? {
+						title: t("section.reduce"),
+						rows: [
+							line(mode, "mp-reduce-settings", t("reduce.settings.title"), t("reduce.settings.description"), slider(view, "reduceSettings", 0, Prefs.SECTION_LIMIT)),
+							line(mode, "mp-reduce-dialogs", t("reduce.dialogs.title"), t("reduce.dialogs.description"), slider(view, "reduceDialogs", 0, Prefs.SECTION_LIMIT)),
+						],
+					}
+				: null,
 		];
 	}
 
@@ -719,7 +742,7 @@ function create(ctx, prefs, changed, actions, options) {
 				),
 			]),
 		];
-		return ui.col({ w: "full", gap: 24 }, list.concat(groups("page", wallpaperGroups(view, "page").concat(glassGroups(view, "page"), logoGroups(view, "page", target)))).filter(Boolean));
+		return ui.col({ w: "full", gap: 24 }, list.concat(groups("page", wallpaperGroups(view, "page").concat(glassGroups(view, "page", target), logoGroups(view, "page", target)))).filter(Boolean));
 	}
 
 	function entries() {
@@ -727,14 +750,13 @@ function create(ctx, prefs, changed, actions, options) {
 			["mp-on", "switch.title"],
 			["mp-titlebar", "titlebar.title"],
 			["mp-preset", "preset.title"],
+			["mp-frost", "slider.frost.title"],
+			["mp-dim", "slider.dim.title"],
 			["mp-sidebar", "slider.sidebar.title"],
 			["mp-chat", "slider.chat.title"],
 			["mp-side", "slider.side.title"],
 			["mp-pages", "slider.pages.title"],
 			["mp-composer", "slider.composer.title"],
-			["mp-blur", "slider.blur.title"],
-			["mp-cards", "slider.cards.title"],
-			["mp-dim", "slider.dim.title"],
 			["mp-light", "slider.light.title"],
 			["mp-reduce-settings", "reduce.settings.title"],
 			["mp-reduce-dialogs", "reduce.dialogs.title"],

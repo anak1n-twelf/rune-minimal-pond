@@ -389,6 +389,42 @@ async function main() {
 		l2.dispose();
 	}
 
+	// (11) Signal comes and goes; a swap of its value is not an absence.
+	{
+		const real = Date.now;
+		let clock = 1000000;
+		Date.now = () => clock;
+		try {
+			const scene = { v: 1, wgsl: "fn mp_light() {}", art: "" };
+			const c = contractsBox({});
+			const t = installLoopTask();
+			const h = makeHost({});
+			let told = 0;
+			h.api.signal = () => (told += 1);
+			const link = Backdrop.create(c.ctx, h.api);
+			await t.next();
+			ok(link.here() === false && told === 0, "no Signal at the start");
+			c.box.values["signal.scene"] = scene;
+			await t.next();
+			ok(link.here() === true && told === 1, "Signal is noticed when it starts");
+			c.box.values["signal.scene"] = null;
+			await t.next();
+			clock += 300;
+			await t.next();
+			c.box.values["signal.scene"] = scene;
+			await t.next();
+			ok(link.here() === true && told === 1, "a swapped value is not an absence");
+			c.box.values["signal.scene"] = null;
+			await t.next();
+			clock += 1100;
+			await t.next();
+			ok(link.here() === false && told === 2, "Signal is noticed when it goes");
+			link.dispose();
+		} finally {
+			Date.now = real;
+		}
+	}
+
 	console.log(n + " checks passed");
 }
 

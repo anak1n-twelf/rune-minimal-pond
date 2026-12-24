@@ -20,18 +20,20 @@ function clamp(value, min, max) {
 }
 
 // Presets from pond-desktop/src/prefs.ts. Each value is "how much background shows
-// through", 0-100 (blur runs 0-40). Rune paints the chat page and the right panel with the
+// through", 0-100, and frost is how frosted the glass is, 0-100. Rune paints the chat page and the right panel with the
 // same theme token, so the shader tells them apart by the panel's width; presets give both
 // the Desktop preset's "chat" value.
 M.PRESETS = {
-	subtle: { sidebar: 40, chat: 10, side: 10, composer: 20, blur: 12 },
-	balanced: { sidebar: 70, chat: 25, side: 25, composer: 45, blur: 18 },
-	glass: { sidebar: 90, chat: 45, side: 45, composer: 75, blur: 26 },
-	solid: { sidebar: 0, chat: 0, side: 0, composer: 0, blur: 0 },
+	subtle: { sidebar: 40, chat: 10, side: 10, composer: 20, frost: 30 },
+	balanced: { sidebar: 70, chat: 25, side: 25, composer: 45, frost: 45 },
+	glass: { sidebar: 90, chat: 45, side: 45, composer: 75, frost: 65 },
+	solid: { sidebar: 0, chat: 0, side: 0, composer: 0, frost: 0 },
 };
 M.PRESET_IDS = ["subtle", "balanced", "glass", "solid"];
-M.BLUR_MAX = 40;
-M.CARDS_MAX = 100;
+M.BLUR_MAX = 40; // logical pt at frost 100
+// The cards on the page (Signal's) always get a little more blur than the glass around them, so their text
+// stays readable at any Frosted. Not a setting: up to 0.2.0 it was a second blur slider.
+M.CARD_BLUR = 24;
 M.SECTION_LIMIT = 100;
 
 M.DEFAULTS = Object.assign(
@@ -41,7 +43,7 @@ M.DEFAULTS = Object.assign(
 	// pages: wallpaper seen through web pages open in the right panel, 0-100 (0 = solid).
 	// wallUrl: https image link used as the default wallpaper when no file is picked.
 	// projectWalls: { <project directory>: { path, name, bytes, url } } overrides per project.
-	{ on: true, titlebar: true, wallPath: "", wallName: "", wallBytes: 0, wallUrl: "", projectWalls: {}, dim: 30, reduceSettings: 50, reduceDialogs: 50, light: 60, cards: 24, pages: 0 },
+	{ on: true, titlebar: true, wallPath: "", wallName: "", wallBytes: 0, wallUrl: "", projectWalls: {}, dim: 30, reduceSettings: 50, reduceDialogs: 50, light: 60, pages: 0 },
 	// Logo recolour and the text above it on the new-session screen. Not part of the presets.
 	{
 		logoOn: false,
@@ -159,6 +161,18 @@ function validHex(value) {
 	return typeof value === "string" && HEX_RE.test(value);
 }
 
+// How frosted the glass is, 0-100. Up to 0.2.0 this was a blur radius of 0-40 pt, saved as "blur":
+// the same radius is kept. Works on raw stored values too.
+function frostOf(value) {
+	const p = typeof value === "object" && value !== null ? value : {};
+	const old = toNumber(p.blur);
+	return clamp(toNumber(p.frost) ?? (old !== null ? Math.round((old * 100) / M.BLUR_MAX) : M.DEFAULTS.frost), 0, M.SECTION_LIMIT);
+}
+// The blur radius of that amount, in logical points.
+function blurOf(value) {
+	return (frostOf(value) * M.BLUR_MAX) / 100;
+}
+
 function resolve(value) {
 	const out = Object.assign({}, M.DEFAULTS);
 	if (typeof value === "object" && value !== null) {
@@ -182,9 +196,7 @@ function resolve(value) {
 	for (const key of ["sidebar", "chat", "side", "composer", "dim", "reduceSettings", "reduceDialogs", "light", "pages"]) {
 		out[key] = clamp(toNumber(out[key]) ?? M.DEFAULTS[key], 0, M.SECTION_LIMIT);
 	}
-	out.blur = clamp(toNumber(out.blur) ?? M.DEFAULTS.blur, 0, M.BLUR_MAX);
-	// Blur of their own for the cards on the page (Signal's); 0 = same as the rest.
-	out.cards = clamp(toNumber(out.cards) ?? M.DEFAULTS.cards, 0, M.CARDS_MAX);
+	out.frost = frostOf(value);
 	out.logoOn = typeof out.logoOn === "boolean" ? out.logoOn : M.DEFAULTS.logoOn;
 	out.logoColor = validHex(out.logoColor) ? out.logoColor.toLowerCase() : M.DEFAULTS.logoColor;
 	out.logoTextColor = validHex(out.logoTextColor) ? out.logoTextColor.toLowerCase() : M.DEFAULTS.logoTextColor;
@@ -202,7 +214,8 @@ function resolve(value) {
 }
 
 // The preset whose values match every slider exactly, or "" for a custom mix.
-function activePreset(prefs) {
+function activePreset(value) {
+	const prefs = resolve(value);
 	for (const id of M.PRESET_IDS) {
 		const preset = M.PRESETS[id];
 		let same = true;
@@ -282,6 +295,8 @@ M.toNumber = toNumber;
 M.clamp = clamp;
 M.validHex = validHex;
 M.resolve = resolve;
+M.frostOf = frostOf;
+M.blurOf = blurOf;
 M.activePreset = activePreset;
 
 // One-click looks for the logo and the text above it. Each only sets colours, opacities, wallpaper,

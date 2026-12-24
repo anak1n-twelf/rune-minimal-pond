@@ -196,7 +196,7 @@ M.create = function (ctx, prefs, activeFn, onWallpaperChanged, wallCache, routeD
 	// (black) wallpaper, too little to see, because the stand-in shader skips a surface at 0.
 	function barePrefs(on) {
 		const k = on ? 0.1 : 0;
-		return Object.assign({}, prefs.Get(), { sidebar: k, chat: k, composer: k, side: k, pages: 0, blur: 0, dim: 0 });
+		return Object.assign({}, prefs.Get(), { sidebar: k, chat: k, composer: k, side: k, pages: 0, frost: 0, dim: 0 });
 	}
 	// Turning off: Signal first gets its own colours back, then the shader stops (see backdrop.js).
 	function painting() {
@@ -303,6 +303,12 @@ M.create = function (ctx, prefs, activeFn, onWallpaperChanged, wallCache, routeD
 			animated: () => state.animated,
 			visible: () => state.visible,
 			amount: () => (Shader.lightAmount(prefs.Get())),
+			signal: () => {
+				// The menus show or hide Signal's sliders.
+				if (onWallpaperChanged) {
+					onWallpaperChanged();
+				}
+			},
 			push: () => {
 				syncUniforms();
 				loadArt(false);
@@ -1113,6 +1119,7 @@ M.create = function (ctx, prefs, activeFn, onWallpaperChanged, wallCache, routeD
 		dispose: dispose,
 		status: status,
 		lit: () => backdrop !== null && backdrop.lit(),
+		signalHere: () => backdrop !== null && backdrop.here(),
 		supported: supported,
 		errorText: errorText,
 		imageStatus: () => state.imageStatus,

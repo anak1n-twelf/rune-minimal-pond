@@ -50,7 +50,7 @@ Settings; the shortcut keeps working.
 ![The Glass tab with its presets and sliders](minimal-pond/docs/images/glass.jpg)
 
 Four presets (Subtle, Balanced, Glass and Solid) and a slider for each surface: sidebar, chat, right panel, web pages
-and composer. Blur and Dim set the frosted glass. The photo also fades while Settings or a dialog is open, as much as
+and composer. Frosted and Dim, under the picture, set how the glass looks. The photo also fades while Settings or a dialog is open, as much as
 you choose.
 
 ### The new-session logo
@@ -70,8 +70,7 @@ wallpaper never fades on this page, so you see what you change.
 ### Together with Signal
 
 With [Signal](https://github.com/anak1n-twelf/rune-signal) 0.7.0 or later, Signal's theme light is painted together
-with your photo, and its cards get a blur of their own. Two sliders, **Moving light** and **Cards**, control it.
-Without Signal those two do nothing.
+with your photo, and its cards get a little more blur. The **Moving light** slider controls it, and only shows while Signal is running.
 
 ## Install
 

@@ -42,20 +42,18 @@ It works on its own. Signal is optional and neither plugin needs the other.
   precedence, and the link is not stored as bytes.
 - **Transparency sliders, 0-100** ("how much background shows through"):
   - **Sidebar** — sidebar, title bar and the gaps between panels. 0 leaves them solid; 100 shows
-    the sharp photo almost untouched.
+    the sharp photo. Its bright areas level off here, so text stays readable over a light photo.
   - **Chat** — chat page, its cards and the bottom panel. 0 is solid; 100 is the full frosted
     photo.
   - **Right panel** — the session's side panel, separate from the chat.
   - **Web pages** — wallpaper seen through web pages open in the right panel. 0 (default) keeps
     them solid, as their site draws them.
   - **Composer** — the message box and its own popups, in dark mode.
-- **Blur** (0-40) and **Dim** (0-100, darkens the wallpaper under the panels only, so the gaps stay
-  bright).
-- **Cards** (0-100, default 24): a blur of its own behind Signal's cards, on top of the general
-  blur, so their text and charts stay readable over a sharp photo. At 0, cards use the general
-  blur.
+- **Frosted** (0-100): how frosted the glass is. It blurs the photo and adds a satin finish (a milky
+  veil, fine grain and a thin light rim). 0 is clear glass.
+- **Dim** (0-100): darkens the wallpaper under the panels only, not in the gaps.
 - **Moving light** (0-100, default 60): the light of Signal's theme, painted together with the
-  wallpaper, behind the page's text and cards. Without Signal it does nothing.
+  wallpaper, behind the page's text and cards. Only shown while Signal is running.
 - **Logo** section: recolour the big blocky "opencode" logo on the new-session screen (five
   one-click styles, or ten quick colours with the full palette and colour code behind "More
   colours"; opacity; wallpaper seen through it) and add centred text above it (text, size, height,
@@ -89,16 +87,17 @@ palette can open the quick panel too.
 Signal is another plugin for OpenCode Rune. Minimal Pond works without it, and Signal does not need
 Minimal Pond.
 
-With **Signal 0.7.0 or later**, Minimal Pond adds two sliders for Signal's screens:
+With **Signal 0.7.0 or later**, Minimal Pond adds one slider, shown only while Signal is running:
 
 - **Moving light** paints Signal's light together with the wallpaper, behind the page's text and
   cards. It follows Signal's **Full page** switch.
-- **Cards** gives Signal's cards their own blur, on top of the general blur.
+
+Signal's cards also get a little more blur than the glass around them, so their text stays readable.
 
 Signal describes how its light is drawn and hands over its picture and colours; Pond paints them.
 Pond knows nothing about Signal's themes.
 
-**Cards and Moving light do nothing without Signal.** Old Signal versions such as 0.6.0 are not
+Old Signal versions such as 0.6.0 are not
 supported: there is no link between them.
 
 ## Install
@@ -171,13 +170,13 @@ host's window shader (`Shaders.SetWindowShader("window")`, WGSL) plus a colour t
 
    - Sidebar, title bar and gaps (`bg-deep`): sharp wallpaper, deep near-black tint.
    - Chat, side panel, bottom panel and cards (`bg-base`, layers 02-04): the blurred wallpaper
-     (36-tap Gaussian over a small copy of the photo, with a frosted veil, grain and rim, `blur`
-     slider, 0-40 pt) dimmed by the `dim` slider.
+     (16-tap Gaussian over a small copy of the photo, with a frosted veil, grain and rim; `frost`
+     slider, 0-100 for a radius of 0-40 pt) dimmed by the `dim` slider.
    - Composer and its popups (`layer-01`): the same blurred, dimmed wallpaper at the composer
      strength.
 
 3. **Live updates.** Slider drags call `Shaders.SetUniforms` on the live 64-float uniform block, so
-   strengths, blur, dim and the on/off flag change with no view rebuilds. The shader is compiled
+   strengths, frost, dim and the on/off flag change with no view rebuilds. The shader is compiled
    asynchronously (`Shaders.Status`): a small stand-in shader paints the wallpaper, logo and frosted
    cards while the full shader compiles behind it. Text inside the shader layer is rendered to an
    offscreen window texture at full resolution and sampled 1:1 at texel centres, so it stays crisp.
@@ -204,8 +203,8 @@ and in every other project.
   slider.
   Menus, popovers, dialogs and toasts are drawn above the shader and stay solid.
 
-- **GPU cost.** While the window repaints, each pixel samples the window once, plus 32 probe samples
-  if it is not a flat token area, and blurred areas take 36 wallpaper taps. A static window is idle.
+- **GPU cost.** While the window repaints, each pixel samples the window about 18 to 34 times, and blurred areas
+  take 16 wallpaper taps (52 at a low Frosted, as in Subtle, where two copies of the photo are mixed). A static window is idle.
 - **Fonts and icons are the host's.** Inter and OpenMono only; official icon names only (`photo`,
   `close`, `link`, `trash`, `settings-gear`); semantic colour tokens only.
 - **One diagnostic line** is logged per window at startup (`minimal-pond: window shader ready`, or
@@ -213,11 +212,11 @@ and in every other project.
 
 ### Presets
 
-| Preset | Sidebar & title bar | Chat, bottom & right panel | Composer | Blur |
+| Preset | Sidebar & title bar | Chat, bottom & right panel | Composer | Frosted |
 | --- | --- | --- | --- | --- |
-| Subtle | 40 | 10 | 20 | 12 |
-| Balanced (default) | 70 | 25 | 45 | 18 |
-| Glass | 90 | 45 | 75 | 26 |
+| Subtle | 40 | 10 | 20 | 30 |
+| Balanced (default) | 70 | 25 | 45 | 45 |
+| Glass | 90 | 45 | 75 | 65 |
 | Solid | 0 | 0 | 0 | 0 |
 
 `dim` defaults to 30 and is not changed by presets.

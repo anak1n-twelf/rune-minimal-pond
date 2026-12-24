@@ -66,7 +66,7 @@ ok(missingKeys.length === 0, "every literal i18n key exists in en and es", missi
 const families = {
 	preset: Prefs.PRESET_IDS,
 	status: ["active", "off", "pending", "failed", "unsupported", "theme", "light", "noWallpaper", "waiting"],
-	sliders: ["sidebar", "chat", "side", "composer", "blur", "dim"],
+	sliders: ["sidebar", "chat", "side", "composer", "frost", "dim"],
 };
 for (const id of families.preset) ok("preset." + id in en && "preset." + id in es, "preset locale " + id);
 for (const id of families.status) ok("status." + id in en && "status." + id in es, "status locale " + id);
@@ -114,8 +114,13 @@ for (const id of Prefs.PRESET_IDS) {
 	ok(Prefs.activePreset(r) === id, "preset " + id + " round-trips as active");
 }
 ok(Prefs.activePreset(Object.assign({}, d, { sidebar: 71 })) === "", "custom mix has no active preset");
-ok(Prefs.resolve({ blur: 99 }).blur === 40, "blur clamps to 40");
-ok(Prefs.resolve({ blur: -3 }).blur === 0, "blur clamps to 0");
+ok(Prefs.resolve({ frost: 199 }).frost === 100 && Prefs.resolve({ frost: -3 }).frost === 0, "frost clamps to 0..100");
+ok(Prefs.blurOf({ frost: 100 }) === Prefs.BLUR_MAX && Prefs.blurOf({ frost: 0 }) === 0, "frost spans the whole blur radius");
+for (const [old, now] of [[0, 0], [12, 30], [18, 45], [26, 65], [40, 100], [99, 100]]) {
+	ok(Prefs.resolve({ blur: old }).frost === now, "blur " + old + " saved by 0.2.0 becomes frost " + now);
+}
+ok(Prefs.resolve({ blur: 40, frost: 10 }).frost === 10 && !("blur" in Prefs.resolve({ blur: 40 })), "frost wins over an old blur, which is dropped");
+ok(Prefs.activePreset({ sidebar: 90, chat: 45, side: 45, composer: 75, blur: 26 }) === "glass", "a preset saved by 0.2.0 is still that preset");
 ok(Prefs.resolve({ sidebar: 500 }).sidebar === 100, "sidebar clamps to 100");
 ok(Prefs.resolve({ chat: "x", composer: null, dim: NaN }).chat === 25, "bad values fall back to defaults");
 ok(Prefs.resolve({ chat: 60 }).side === 60 && Prefs.resolve({ chat: 60, side: 10 }).side === 10, "right panel follows the chat until it is set");
@@ -240,12 +245,41 @@ for (const ch of code) {
 ok(balanced && depth === 0, "WGSL braces balanced");
 const parens = (code.match(/\(/g) || []).length - (code.match(/\)/g) || []).length;
 ok(parens === 0, "WGSL parentheses balanced");
+{
+	// Both shaders share the edge light and the cap on bright photos, or the window jumps at launch.
+	const mains = [Built.full, Built.quick].map((s) => stripComments(s.slice(s.indexOf("fn fs_main"))));
+	ok(mains.every((s) => /mp_rim\(edgeAll, edgeUp,/.test(s) && /mp_satin\(frost, rim, k,/.test(s) && /back = mp_calm\(back\)/.test(s)), "full and start-up shader light edges and cap bright photos alike");
+	ok(!/layer/.test(/fn mp_edge[\s\S]*?\n}/.exec(code)[0]), "buttons and cards inside a pane are not its edge");
+	// Same formula as mp_calm: normal text over a white photo keeps 4.5:1 on every preset's sidebar.
+	const cap = Number(/pow\(lum \/ ([\d.]+), 4\.0\)/.exec(code)[1]);
+	const calm = (v) => v * Math.pow(1 + Math.pow(v / cap, 4), -0.25);
+	const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+	const screen = (c, b) => c + (1 - c) * b;
+	for (const id of Prefs.PRESET_IDS) {
+		const b = calm(Prefs.PRESETS[id].sidebar / 100);
+		const ratio = (lin(screen(160 / 255, b)) + 0.05) / (lin(screen(8 / 255, b)) + 0.05);
+		ok(ratio >= 4.5, "sidebar text is readable over a white photo: " + id, ratio.toFixed(2));
+	}
+	ok(calm(0.12) > 0.118, "dark and middle tones of the photo are left alone");
+}
+{
+	// The panel's two marks: the same in ui.js and in the shader, and never a see-through raised box of
+	// OpenCode's (page colour towards layer 02, as its search box on Home), which would pass for the panel.
+	const marks = JSON.parse(/PANEL_MARKS = (\[.*?\])/.exec(uiSrc)[1]);
+	const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+	const wgsl = (hex) => "vec3<f32>(" + rgbOf(hex).map((v) => (v / 255).toFixed(7)).join(", ") + ")";
+	ok(code.includes("let fill = " + wgsl(marks[0])) && code.includes("let edge = " + wgsl(marks[1])), "the shader looks for the panel's own marks");
+	const box = (k) => [[14, 32], [16, 35], [20, 43]].map((c) => Math.round(c[0] + (c[1] - c[0]) * k));
+	let clash = false;
+	for (let k = 0; k <= 1; k += 0.005) clash = clash || box(k).join() === rgbOf(marks[1]).join();
+	ok(!clash, "the panel's strip is not a colour of OpenCode's boxes");
+}
 const paramRefs = new Set();
 for (const m of code.matchAll(/rune_param\((\d+)u\)/g)) paramRefs.add(Number(m[1]));
 ok([...paramRefs].every((n) => n >= 0 && n <= 63), "WGSL rune_param indices within 0..63");
 {
 	const at = (prefs) => Shader.uniformValues(prefs, true, true, 0, 0)[49];
-	ok(at(Prefs.resolve({})) === 24 && at(Prefs.resolve({ cards: 0 })) === 0 && at(Prefs.resolve({ cards: 999 })) === Prefs.CARDS_MAX, "card blur: default 24, 0 turns it off, clamped to the maximum");
+	ok(at(Prefs.resolve({})) === 24 && at(Prefs.resolve({ cards: 80 })) === 24 && !("cards" in Prefs.resolve({ cards: 80 })), "card blur is fixed, and the old setting is dropped");
 	ok(Built.quick.length < Built.full.length * 0.7 && (Built.quick.match(/fn fs_main/g) || []).length === 1 && !/mp_in_side|mp_text_cov\(c0/.test(Built.quick), "start-up shader is small and has one entry point");
 	if (hasSignal) {
 		ok(/mp_near\(c0, mp_card_fill\(\)\)/.test(Built.quick) && /mp_light\(uv\)/.test(Built.quick) && /mp_key_part/.test(Built.quick), "start-up shader also knows Signal's cards, dots and light");
@@ -653,7 +687,7 @@ ok(Prefs.activeLogoStyle(Prefs.DEFAULTS) === "original", "defaults read as the o
 		const patch = (v) => (state = Prefs.resolve(Object.assign({}, state, v)));
 		const actions = { set: (k, v) => patch({ [k]: v }), setColor: (k, v) => patch({ [k]: v }), applyLogoStyle: (id) => patch(Prefs.LOGO_STYLES[id]), canUseDarkScheme: () => true };
 		const view = PondUi.new(ctx, { Get: () => state }, { Fire: () => {} }, actions, {
-			effect: { supported: () => true, status: () => "ready", lit: () => false, imageStatus: () => "loaded" },
+			effect: { supported: () => true, status: () => "ready", lit: () => false, signalHere: () => !extra || extra.signal !== false, imageStatus: () => "loaded" },
 			themeState: () => (extra && extra.theme ? extra.theme : { ours: true, dark: true }),
 			routeDirectory: () => dir,
 		});
@@ -678,6 +712,27 @@ ok(Prefs.activeLogoStyle(Prefs.DEFAULTS) === "original", "defaults read as the o
 	for (const entry of app.entries) {
 		const ids = all(app.settings(null, { target: entry.id })).map((n) => n.props.id);
 		ok(ids.includes(entry.id), "settings search reveals " + entry.id);
+	}
+	// What each menu offers, with and without Signal.
+	{
+		const photo = { wallPath: "/a/b.png", wallName: "b.png" };
+		const ids = (tree) => all(tree).map((n) => String(n.props.key)).filter((k) => k.startsWith("mp-slider-")).map((k) => k.slice(10));
+		const tab = (view, id) => {
+			all(view.panel(null, {})).find((n) => n.props.key === "mp-tabs").props.onChange({ value: id });
+			return ids(view.panel(null, {})).join();
+		};
+		const withSignal = make(photo, "");
+		const alone = make(photo, "", { signal: false });
+		const areas = "sidebar,chat,side,pages,composer";
+		ok(tab(withSignal, "wallpaper") === "frost,dim", "wallpaper tab: one blur and one dim", tab(withSignal, "wallpaper"));
+		ok(tab(alone, "wallpaper") === "frost,dim", "wallpaper tab without Signal", tab(alone, "wallpaper"));
+		ok(tab(withSignal, "glass") === areas + ",light" && tab(alone, "glass") === areas, "glass tab has every area, and the light only with Signal", tab(alone, "glass"));
+		const page = ids(alone.settings(null, {}));
+		ok(!page.includes("light") && page.join() === "frost,dim," + areas + ",reduceSettings,reduceDialogs" , "the settings page has each slider once, and no light without Signal", page.join());
+		ok(ids(withSignal.settings(null, {})).includes("light"), "and shows them with it");
+		ok(ids(alone.settings(null, { target: "mp-light" })).includes("light"), "the settings search still leads to them");
+		ok(tab(make({}, ""), "wallpaper") === "", "without a photo there is nothing to frost or dim");
+		tab(withSignal, "wallpaper");
 	}
 	// The notice's open-settings button closes the quick panel before it opens Settings.
 	const log = [];
