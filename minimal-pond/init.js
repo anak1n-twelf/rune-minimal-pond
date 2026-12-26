@@ -16,6 +16,8 @@ const PondUi = require("./ui");
 const WALLPAPER_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif"];
 const MAX_WALLPAPER_BYTES = 32 * 1024 * 1024;
 const SETTINGS_PAGE = "minimal-pond";
+// Newer hosts put the plugin id before the page id: "minimal-pond.minimal-pond".
+const isOwnPage = (page) => page === SETTINGS_PAGE || page === "minimal-pond." + SETTINGS_PAGE;
 const POPOVER_ID = "panel";
 const ANCHOR_KEY = "mp-anchor";
 const TITLEBAR_KEY = "mp-titlebar-button";
@@ -613,7 +615,7 @@ module.exports = plugin.defineWindow((ctx) => {
 		let reduce = 0;
 		try {
 			const route = app !== null && typeof app.Route === "function" ? app.Route() : null;
-			if (route && route.kind === "settings" && route.settingsPage !== SETTINGS_PAGE) {
+			if (route && route.kind === "settings" && !isOwnPage(route.settingsPage)) {
 				reduce = Math.max(reduce, (Prefs.toNumber(p.reduceSettings) ?? 0) / 100);
 			}
 		} catch (e) {
@@ -644,7 +646,7 @@ module.exports = plugin.defineWindow((ctx) => {
 			menu = panelOpen();
 			const route = app !== null && typeof app.Route === "function" ? app.Route() : null;
 			kind = route !== null && route !== undefined && typeof route.kind === "string" ? route.kind : "";
-			menu = menu || (kind === "settings" && route.settingsPage === SETTINGS_PAGE);
+			menu = menu || (kind === "settings" && isOwnPage(route.settingsPage));
 		} catch (e) {
 			kind = "";
 		}
