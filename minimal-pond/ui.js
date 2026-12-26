@@ -44,10 +44,48 @@ function create(ctx, prefs, changed, actions, options) {
 	const images = ctx.GetService("Images");
 	const effect = options.effect;
 
-	// The wallpaper image: the plugin's stored copy when there is one, else the workspace file.
-	function loadWall(path, opts) {
-		const cache = options && options.wallCache;
-		return cache ? cache.load(images, path, opts) : images.LoadWorkspace(path, opts);
+
+	// The preview picture: one host image per source, reused across renders and released when it
+	// leaves the small cache or the plugin is disposed. Without this every slider tick asked the
+	// host to load the wallpaper again and never gave the old handle back.
+	const previewImages = new Map();
+	function releasePreview(id) {
+		if (id !== null && id !== undefined && images && typeof images.Release === "function") {
+			try {
+				images.Release(id);
+			} catch (e) {
+				// the host may already have evicted it
+			}
+		}
+	}
+	function previewImage(source) {
+		const key = source.path !== "" ? "p:" + source.path : "u:" + source.url;
+		if (previewImages.has(key)) {
+			const kept = previewImages.get(key);
+			previewImages.delete(key);
+			previewImages.set(key, kept);
+			return kept;
+		}
+		const loaded = loadSource(source, { maxSize: 768 });
+		previewImages.set(key, loaded);
+		while (previewImages.size > 4) {
+			const oldest = previewImages.keys().next().value;
+			releasePreview(previewImages.get(oldest));
+			previewImages.delete(oldest);
+		}
+		return loaded;
+	}
+	try {
+		if (ctx.Disposing && typeof ctx.Disposing.Connect === "function") {
+			ctx.Disposing.Connect(() => {
+				for (const id of previewImages.values()) {
+					releasePreview(id);
+				}
+				previewImages.clear();
+			});
+		}
+	} catch (e) {
+		// older host: the window's images go with the plugin
 	}
 
 	// A source descriptor {path} or {url}: links load directly with Images.Load.
@@ -329,7 +367,7 @@ function create(ctx, prefs, changed, actions, options) {
 
 	function preview(source, h, mode) {
 		const has = source.path !== "" || source.url !== "";
-		const image = has ? loadSource(source, { maxSize: 768 }) : null;
+		const image = has ? previewImage(source) : null;
 		const state = image !== null && image !== undefined ? images.State(image) : null;
 		const status = !has ? "empty" : image === null || image === undefined ? "failed" : state != null ? String(state.status ?? "") : "";
 		if (status === "empty" || status === "failed" || status === "loading") {

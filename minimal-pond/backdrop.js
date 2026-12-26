@@ -35,7 +35,6 @@ function num(value, low, high) {
 	const n = Number(value);
 	return Number.isFinite(n) ? Math.min(Math.max(n, low), high) : low;
 }
-M.pack = pack;
 
 // What Signal hands over, as plain numbers. null when it is missing or not understood.
 M.read = function (value) {

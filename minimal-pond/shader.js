@@ -499,6 +499,72 @@ fn mp_smoke_fill(c: vec3<f32>, keep: f32) -> bool {
     return mp_same(c, vec3<f32>(0.0705882, 0.0862745, 0.1215686) * keep, 0.0025) || mp_same(c, vec3<f32>(0.1098039, 0.1372549, 0.1921569) * keep, 0.0025);
 }
 
+// Inside the tray of queued messages on top of the composer? OpenCode fills it with the page's own
+// colour, so only its place and its alpha tell it apart. The page is one step short of opaque
+// (prefs.js, themeSpec) and shows bare on both sides of the tray; the tray is a second coat of that
+// colour, fully opaque. Below it comes the composer, with nothing bare between. The conversation is
+// opaque too, but from one side of the page to the other, so its rows never reach bare page.
+fn mp_solid_at(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>) -> bool {
+    return rune_sample_srgb(clamp(uv, lo, hi)).a > 0.998;
+}
+fn mp_bare_page(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>) -> bool {
+    let s = rune_sample_srgb(clamp(uv, lo, hi));
+    return s.a > 0.9 && s.a < 0.998 && mp_near(mp_over_deep(s), mp_base());
+}
+fn mp_in_tray(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>) -> bool {
+    // The tray is 175 pt high at most and the composer never under 70, so steps of 24 pt meet it.
+    var below = false;
+    for (var i: i32 = 1; i < 10; i = i + 1) {
+        let at = uv + vec2<f32>(0.0, f32(i) * 24.0 * uvPt.y);
+        let s = rune_sample_srgb(clamp(at, lo, hi));
+        if (s.a < 0.998) {
+            // Beside the composer's round corner the page shows for a moment: 6 pt inwards it does not.
+            let inward = vec2<f32>(6.0 * uvPt.x, 0.0);
+            if (mp_solid_at(at - inward, lo, hi) || mp_solid_at(at + inward, lo, hi)) { continue; }
+            return false;
+        }
+        if (mp_near(mp_over_deep(s), mp_layer1())) { below = true; break; }
+    }
+    if (!below) { return false; }
+    // A letter of a pill standing on the bare page has no tray around it.
+    let wide = vec2<f32>(48.0 * uvPt.x, 0.0);
+    if (!mp_solid_at(uv - wide, lo, hi) && !mp_solid_at(uv + wide, lo, hi)) { return false; }
+    // Left to the end of the tray: bare page there, or (the conversation) the end of the page itself.
+    for (var i: i32 = 1; i < 32; i = i + 1) {
+        let at = uv - wide * f32(i);
+        if (at.x > lo.x && mp_solid_at(at, lo, hi)) { continue; }
+        // In a narrow window the bare strip is only 12 pt wide: look between the last two steps, and
+        // a little further, because this one may have met the tray's own edge.
+        for (var j: i32 = -1; j < 6; j = j + 1) {
+            if (mp_bare_page(at + wide * (f32(j) / 6.0), lo, hi)) { return true; }
+        }
+        return false;
+    }
+    return false;
+}
+// The tray wears the composer's glass, so it takes the composer's fill as well: light text keeps its colour.
+fn mp_tray_fill(c: vec3<f32>) -> vec3<f32> {
+    return c + (mp_layer1() - mp_base()) * (vec3<f32>(1.0, 1.0, 1.0) - c);
+}
+
+// BetterUI rings every video and picture with a narrow opaque matte of this exact colour (its
+// components.js MEDIA_MATTE). The wallpaper never shows through it, and a pixel whose row meets the
+// matte on both sides belongs to a picture too: a dark frame that looks like a tint or a drop shadow
+// stays opaque. The matte is 6 pt wide, so a 4 pt step cannot jump over it.
+fn mp_media_matte() -> vec3<f32> { return vec3<f32>(0.0745098, 0.0823529, 0.1058824); }
+fn mp_is_matte(c: vec3<f32>) -> bool { return mp_near(c, mp_media_matte()); }
+fn mp_media_guard(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, axisPt: vec2<f32>) -> bool {
+    var back = false;
+    var ahead = false;
+    for (var i: i32 = 1; i <= 300; i = i + 1) {
+        let o = axisPt * 4.0 * f32(i);
+        if (!back && mp_is_matte(mp_over_deep(rune_sample_srgb(clamp(uv - o, lo, hi))))) { back = true; }
+        if (!ahead && mp_is_matte(mp_over_deep(rune_sample_srgb(clamp(uv + o, lo, hi))))) { ahead = true; }
+        if (back && ahead) { return true; }
+    }
+    return false;
+}
+
 // QUICK-END (the stand-in shader uses everything above this line)
 // Bare ground at o points from the window's right edge on this row (or, under a dialog's scrim,
 // a lit dialog pixel, which the gap probe must not mistake for the panel).
@@ -672,6 +738,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
         // Off, another theme or the light scheme: the window exactly as the host drew it.
         return rune_sample(uv);
     }
+    if (keep > 0.999 && mp_is_matte(c0)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     if (rune_param(48u) > 0.5 && mp_in_panel(uv, lo, hi, u_rune.scale / u_rune.pixel_size)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     let textOn = rune_param(47u) > 0.5;
     let textUser = vec3<f32>(rune_param(42u), rune_param(43u), rune_param(44u));
@@ -736,7 +803,8 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     // The right panel has its own strength, and a web page in it another. Bare ground is neither.
     // Skipped when nothing would change: the search costs samples.
     var side: i32 = 0;
-    if (center.x < 0.5 && (abs(ks - kb) > 0.001 || rune_param(52u) > 0.5)) { side = mp_side_at(uv, lo, hi, uvPt, keep); }
+    let tray = keep > 0.999 && raw.a > 0.998 && center.x < 0.5 && center.z < 0.5 && rune_param(50u) < 0.5 && mp_in_tray(uv, lo, hi, uvPt);
+    if (center.x < 0.5 && (tray || abs(ks - kb) > 0.001 || rune_param(52u) > 0.5)) { side = mp_side_at(uv, lo, hi, uvPt, keep); }
     if (side == 2 && rune_param(53u) < 0.001) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     let cCls = mp_pick(center);
     // Smoked glass: the card's own colours, and whatever is drawn on them (letters, lines, icons) by
@@ -801,19 +869,23 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
         let n2 = mp_count(v2);
         let n3 = mp_count(v3);
         let near = mp_count(v0) >= 2.0 || n1 >= 4.0 || n1 + n2 >= 8.0;
-        let tint = n2 + n3 >= 2.0 && ((mp_tint(c0, keep) > 0.5 && g0.flat_ >= 5.0 && g1.flat_ >= 3.0) || g1.tint >= 5.0 || n1 + n2 + g1.tint + rings[2].tint >= 9.0);
+        // Tints, plates and drop shadows are surface chrome only when an actual theme token is close:
+        // a dark picture (a video frame, a photo) can match the same colours, but has no surface
+        // around it. The wider ring still finds a shadow beside a small menu.
+        let surfaceNear = mp_count(v0) + n1 + n2 >= 1.0 || n3 >= 5.0;
+        let tint = surfaceNear && n2 + n3 >= 2.0 && ((mp_tint(c0, keep) > 0.5 && g0.flat_ >= 5.0 && g1.flat_ >= 3.0) || g1.tint >= 5.0 || n1 + n2 + g1.tint + rings[2].tint >= 9.0);
         // A card filled with a hover / selected tint (Signal's plates: bg-base plus surface-hover)
         // is a surface all over, not only within 20 pt of a bare token pixel: a flat tinted
         // pixel, or text with tinted plate all around it. A photo never lifts every channel of a
         // token by the same amount across that many probes.
-        let plate = mp_tint(c0, keep) > 0.5 || g0.tint + g1.tint + rings[2].tint + rings[3].tint >= 8.0;
+        let plate = surfaceNear && (mp_tint(c0, keep) > 0.5 || g0.tint + g1.tint + rings[2].tint + rings[3].tint >= 8.0);
         // Near-black grey content (Signal's animated dot field seen through a card) is never worth
         // keeping opaque: left solid it punches black specks into the glass. Only on a surface,
         // though: surface or tint probes 3.5 pt around. Dark details inside a picture (a bot
         // avatar's eyes) have picture all around and stay opaque.
         let hiC = max(c0.r, max(c0.g, c0.b));
         let loC = min(c0.r, min(c0.g, c0.b));
-        let darkGrey = hiC < 0.17 && hiC - loC < 0.03 && n1 + g1.tint >= 4.0;
+        let darkGrey = surfaceNear && hiC < 0.17 && hiC - loC < 0.03 && n1 + g1.tint >= 4.0;
         // Inside a picture: no surface or tint pixel touching it and none 3.5 pt around, only
         // lit picture content (a bot avatar's dark eyes inside its grey body). Always opaque,
         // even when a surface is close enough for the wider rings to call it text. Dark
@@ -823,13 +895,26 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
         // A popover's or menu's drop shadow: a surface token darkened evenly. Glass like the
         // surface under it, so its edge fades smoothly instead of a solid stepped band. Not
         // darkened further: Signal's dark field matches too and would turn into a slab.
-        shadeK = mp_shadow(c0);
+        shadeK = select(1.0, mp_shadow(c0), surfaceNear);
         let inPicture = mp_count(v0) < 1.0 && n1 + g1.tint < 1.0 && g1.pic >= 6.0 && n2 >= 2.0;
         solid = (inPicture && shadeK > 0.999) || !(near || tint || plate || darkGrey || shadeK < 0.999 || raw.a < 0.998);
         // On Signal's pages every grey is drawing, never a photo: letters, bars, the month's squares.
         // They take the wallpaper all alike, so no square shows a second one inside it.
         if (rune_param(50u) > 0.5 && hiC - loC < 0.06 && g0.hue + g1.hue < 1.0) { solid = false; }
         if (!solid && rune_param(48u) > 0.5) { solid = mp_in_preview(uv, lo, hi, uvPt); }
+        // A picture BetterUI framed (or a video inside its player): the matte on both sides of this
+        // row means the wallpaper must not show through, whatever the pixels look like.
+        if (!solid && keep > 0.999 && cCls < 0 && !smoked && mp_media_guard(uv, lo, hi, vec2<f32>(uvPt.x, 0.0))) {
+            return rune_from_srgb(vec4<f32>(c0, 1.0));
+        }
+    }
+
+    // The same for a pixel of the picture that happens to be exactly a surface colour (a thin band of a
+    // soft glow). Few of its neighbours share the colour, as on no real surface, and the matte has to be
+    // there on all four sides: the page between two pictures has it on two.
+    if (cCls >= 0 && side != 2 && keep > 0.999 && mp_count(v1) + mp_count(rings[2].votes) + mp_count(rings[3].votes) < 18.0
+        && mp_media_guard(uv, lo, hi, vec2<f32>(uvPt.x, 0.0)) && mp_media_guard(uv, lo, hi, vec2<f32>(0.0, uvPt.y))) {
+        return rune_from_srgb(vec4<f32>(c0, 1.0));
     }
 
     // A drop shadow is the page (or a card) darkened, whatever stands next to it: it keeps the page's
@@ -923,6 +1008,12 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
         }
         if (hit.x + hit.y > 1.5) { cls = 2; k = kl; }
     }
+    // The queued messages follow the composer they stand on.
+    if (tray && cls == 1 && side == 0 && !smoked) {
+        cls = 2;
+        k = kl;
+        cb = mp_tray_fill(cb);
+    }
     // A lit dialog over the scrim follows the chat, also in front of the right panel.
     if (cls != 0 && side == 1 && (keep > 0.999 || lit < 0.5)) { k = ks; }
     if (side == 2) { k = clamp(rune_param(53u), 0.0, 1.0); }
@@ -968,6 +1059,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let keep = mp_keep;
     let raw = rune_sample_srgb(uv);
     let c0 = mp_over_deep(raw);
+    if (keep > 0.999 && mp_is_matte(c0)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     if (rune_param(48u) > 0.5 && mp_in_panel(uv, lo, hi, u_rune.scale / u_rune.pixel_size)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     let inkA = mp_key_part(mp_flat(raw));
     let ink = mp_unpack(rune_param(60u));
@@ -987,9 +1079,16 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     }
     let smoked = mp_smoke_fill(c0, keep);
     if (smoked) { k = rune_param(2u) * 0.3; }
+    if (keep > 0.999 && k > 0.0001 && v.x + v.y + v.z < 0.5 && !smoked && mp_media_guard(uv, lo, hi, vec2<f32>(u_rune.scale / u_rune.pixel_size.x, 0.0))) {
+        return rune_from_srgb(vec4<f32>(c0, 1.0));
+    }
     if (keep < 0.999 && v.w < 0.5) { k = k * keep; }
     // The logo, found and recoloured as the full shader does (same probes, same thresholds).
     var cb = c0;
+    if (keep > 0.999 && raw.a > 0.998 && v.x + v.z < 0.5 && !smoked && rune_param(50u) < 0.5 && mp_in_tray(uv, lo, hi, u_rune.scale / u_rune.pixel_size)) {
+        k = rune_param(3u);
+        cb = mp_tray_fill(c0);
+    }
     if (rune_param(36u) > 0.5 && plain && max(c0.r, max(c0.g, c0.b)) < 0.25) {
         let uvPt0 = u_rune.scale / u_rune.pixel_size;
         var touch = 0.0;
@@ -1063,7 +1162,8 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
 const NO_LIGHT = "fn mp_light(uv: vec2<f32>) -> vec3<f32> { return vec3<f32>(0.0, 0.0, 0.0); }";
 function build(light) {
 	const code = typeof light === "string" && light !== "" ? light : NO_LIGHT;
-	const put = (source) => source.split("// LIGHT\n").join(code + "\n");
+	// The host takes 64 KiB at most and the light needs its share: our comments stay here.
+	const put = (source) => source.replace(/^[ \t]*\/\/ (?!LIGHT$).*\n/gm, "").split("// LIGHT\n").join(code + "\n");
 	return { full: put(SOURCE), quick: put(QUICK_SOURCE) };
 }
 

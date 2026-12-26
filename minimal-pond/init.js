@@ -538,15 +538,8 @@ module.exports = plugin.defineWindow((ctx) => {
 			const page = pageShown(side);
 			// Hint for the shader's search; it finds the real edge from the pixels each frame.
 			// Pushed right away (one less frame of lag); deferred only if the host refuses it here.
-			try {
-				effect.setSide(side);
-				effect.setPage(page);
-			} catch (e) {
-				task.spawn(async () => {
-					effect.setSide(side);
-					effect.setPage(page);
-				});
-			}
+			effect.setSide(side);
+			effect.setPage(page);
 			return ui.row({ w: "full", justify: "end", h: 1 }, [ui.box({ key: ANCHOR_KEY, w: 1, h: 1 })]);
 		},
 	});

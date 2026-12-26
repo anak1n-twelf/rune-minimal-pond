@@ -94,12 +94,7 @@ const usedIcons = new Set();
 for (const m of sourceText.matchAll(/\bicon: "([a-z0-9-]+)"/g)) usedIcons.add(m[1]);
 for (const m of sourceText.matchAll(/ui\.icon\("([a-z0-9-]+)"/g)) usedIcons.add(m[1]);
 for (const name of usedIcons) ok(officialIcons.has(name), "official icon " + name);
-let iconCopyDir = false;
-try {
-	iconCopyDir = fs.existsSync(path.join(ROOT, "icons"));
-} catch (e) {
-	iconCopyDir = false;
-}
+const iconCopyDir = fs.existsSync(path.join(ROOT, "icons"));
 ok(!iconCopyDir, "plugin ships no copied icons/ folder");
 
 // ---------------------------------------------------------------------------------------
@@ -274,13 +269,34 @@ ok(parens === 0, "WGSL parentheses balanced");
 	for (let k = 0; k <= 1; k += 0.005) clash = clash || box(k).join() === rgbOf(marks[1]).join();
 	ok(!clash, "the panel's strip is not a colour of OpenCode's boxes");
 }
+{
+	// The tray of queued messages: told from the page by its alpha, and in both shaders alike.
+	ok(Prefs.themeSpec().dark.v2Overrides["v2-background-bg-base"].endsWith("fe"), "the page stays one step short of opaque, which the tray search needs");
+	ok([Built.full, Built.quick].every((x) => (x.match(/mp_in_tray\(/g) || []).length === 2 && (x.match(/mp_tray_fill\(/g) || []).length === 2), "both shaders give queued messages the composer's glass");
+	ok(Built.full.length < 60000, "room left for Signal's light (" + Built.full.length + ")");
+}
+{
+	// BetterUI media: pictures stay opaque. Tints and shadows only count beside a real token, and
+	// both shaders know BetterUI's media matte colour from components.js.
+	// In Pond's own repository BetterUI is not next door: the colour it is known to use stands in.
+	const theirs = path.join(ROOT, "..", "gptui", "components.js");
+	const components = fs.existsSync(theirs) ? fs.readFileSync(theirs, "utf8") : 'const MEDIA_MATTE = "#13151b"';
+	const m = /const MEDIA_MATTE = "#([0-9a-f]{6})"/i.exec(components);
+	const rgb = m ? [1, 3, 5].map((i) => parseInt(m[1].slice(i - 1, i + 1), 16)) : null;
+	const want = rgb ? "vec3<f32>(" + rgb.map((v) => (v / 255).toFixed(7)).join(", ") + ")" : "";
+	const names = [...code.matchAll(/^\s*fn (\w+)\(/gm)].map((f) => f[1]);
+	ok(new Set(names).size === names.length, "no shader function is declared twice", names.filter((n, i) => names.indexOf(n) !== i).join(", "));
+	ok(!!m && code.includes("fn mp_media_matte() -> vec3<f32> { return " + want + "; }"), "the shader and BetterUI agree on the media matte colour");
+	ok([[Built.full, 4], [Built.quick, 2]].every(([x, n]) => (x.match(/mp_media_guard\(/g) || []).length === n && x.includes("mp_is_matte(c0)")), "both shaders keep the media matte and framed pictures opaque");
+	ok(Built.full.includes("let surfaceNear =") && Built.full.includes("select(1.0, mp_shadow(c0), surfaceNear)") && Built.full.includes("let plate = surfaceNear &&"), "tints and drop shadows need a real surface nearby, so dark pictures stay opaque");
+}
 const paramRefs = new Set();
 for (const m of code.matchAll(/rune_param\((\d+)u\)/g)) paramRefs.add(Number(m[1]));
 ok([...paramRefs].every((n) => n >= 0 && n <= 63), "WGSL rune_param indices within 0..63");
 {
 	const at = (prefs) => Shader.uniformValues(prefs, true, true, 0, 0)[49];
 	ok(at(Prefs.resolve({})) === 24 && at(Prefs.resolve({ cards: 80 })) === 24 && !("cards" in Prefs.resolve({ cards: 80 })), "card blur is fixed, and the old setting is dropped");
-	ok(Built.quick.length < Built.full.length * 0.7 && (Built.quick.match(/fn fs_main/g) || []).length === 1 && !/mp_in_side|mp_text_cov\(c0/.test(Built.quick), "start-up shader is small and has one entry point");
+	ok(Shader.build("").quick.length < Shader.build("").full.length * 0.7 && (Built.quick.match(/fn fs_main/g) || []).length === 1 && !/mp_in_side|mp_text_cov\(c0/.test(Built.quick), "start-up shader is small and has one entry point");
 	if (hasSignal) {
 		ok(/mp_near\(c0, mp_card_fill\(\)\)/.test(Built.quick) && /mp_light\(uv\)/.test(Built.quick) && /mp_key_part/.test(Built.quick), "start-up shader also knows Signal's cards, dots and light");
 	}

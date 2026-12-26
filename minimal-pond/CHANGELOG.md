@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 - 2026-12-25
+
+- **Queued messages follow the composer:** the tray above the message box takes the Composer slider and fill instead of the chat's, so its text stays as readable as the box below it.
+- **Videos and pictures stay opaque:** a dark video frame or photo could match a theme tint or drop shadow and let the wallpaper show through it. Tints and shadows now count only beside real theme tokens, and BetterUI pictures and the video player carry an opaque matte the shader never blends.
+- **The wallpaper preview in the menus** is loaded once and released, instead of again at every move of a slider.
+
 ## 0.3.0 - 2026-12-24
 
 - **Frosted** slider (0-100) replaces Blur (0-40): one control for the blur, the milky veil, the fine grain and the light rim. Saved blur values are converted and give the same radius; presets stay the same presets. Going back to 0.2.0 resets the blur to its default.

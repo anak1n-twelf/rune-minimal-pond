@@ -1,7 +1,7 @@
 #:schema ../plugin.schema.json
 id = "minimal-pond"
 name = "Minimal Pond"
-version = "0.3.0"
+version = "0.3.1"
 contract = "1.22"
 authors = ["anak1n-twelf"]
 license = "MIT"
