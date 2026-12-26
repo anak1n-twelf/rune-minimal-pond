@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 - 2026-12-26
+
+- **Minimal Pond recognises its own settings page again.** Current OpenCode versions name it `minimal-pond.minimal-pond`, so **Fade the wallpaper → In Settings** also faded the page where you adjust it.
+- **Install with one command:** `opencode plugin add github:anak1n-twelf/rune-minimal-pond#main`, which also keeps it up to date. `dev/update.ps1` is now only for zip installs and stops when that package is installed.
+
 ## 0.3.1 - 2026-12-25
 
 - **Queued messages follow the composer:** the tray above the message box takes the Composer slider and fill instead of the chat's, so its text stays as readable as the box below it.
