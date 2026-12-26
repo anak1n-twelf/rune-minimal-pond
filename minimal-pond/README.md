@@ -102,26 +102,54 @@ supported: there is no link between them.
 
 ## Install
 
-1. Download `minimal-pond-*.zip` from the
-   [latest release](https://github.com/anak1n-twelf/rune-minimal-pond/releases/latest) and extract it into your Rune
-   plugins folder (Windows: `%APPDATA%\rune-opencode\plugins`). The zip already contains the
-   `minimal-pond` folder, so you end up with `plugins\minimal-pond\plugin.toml`.
-2. Restart Rune. At the first start it asks for permission for the capabilities declared in
-   `plugin.toml`. Minimal Pond asks only for `shaders`. Approve it.
+```sh
+opencode plugin add github:anak1n-twelf/rune-minimal-pond#main
+```
+
+Requires OpenCode Rune with plugin contract **1.22**. With `#main`, OpenCode Desktop checks for updates at startup
+and every 24 hours, installs them and reloads the plugin. On first start, approve the `shaders` capability when Rune
+asks for it. The package carries `minimal-pond/plugin.toml`, the modules (the WGSL shader is in
+`minimal-pond/shader.js`), both locales and the manual images.
+
+Remove a zip or manual copy first: `%APPDATA%\rune-opencode\plugins\minimal-pond` (or the folder you pass to
+`--plugin-dir`). OpenCode rejects a second plugin with the same ID (`Duplicate plugin ID`), and the package does not
+load while that copy exists. Remove the package with
+`opencode plugin remove github:anak1n-twelf/rune-minimal-pond#main`.
+
+### Manual install (zip)
+
+1. Download `minimal-pond-*.zip` and its `minimal-pond-*.zip.sha256` file from the
+   [latest release](https://github.com/anak1n-twelf/rune-minimal-pond/releases/latest), and check the SHA-256 against
+   the digest in the `.sha256` file. Extract the zip into your Rune plugins folder (Windows:
+   `%APPDATA%\rune-opencode\plugins`). The zip already contains the `minimal-pond` folder, so you end up with
+   `plugins\minimal-pond\plugin.toml`.
+2. Restart Rune. At the first start it asks for permission for the capabilities declared in `plugin.toml`. Minimal Pond
+   asks only for `shaders`. Approve it.
 3. Follow [Quick start](#quick-start).
 
-You can also start Rune with `--plugin-dir` pointing at the folder that contains `minimal-pond`. Do
-not use both ways at once: the plugin would load twice.
+You can also start Rune with `--plugin-dir` pointing at the folder that contains `minimal-pond`. Do not use both ways
+at once: the plugin would load twice.
 
-To disable the plugin without uninstalling it, use the switch in **Settings › Extensions › Plugins**.
-**Reload** on the same page loads it again after a failure.
+To disable the plugin without uninstalling it, use the switch in **Settings › Extensions › Plugins**. **Reload** on the
+same page loads it again after a failure.
 
 ## Update
 
-Rune updates the app, not the plugins in that folder. Replace the `minimal-pond` folder with the one
-from the new release and restart Rune, or run `dev/update.ps1` from a checkout of the
-[repository](https://github.com/anak1n-twelf/rune-minimal-pond): it downloads the latest release,
-backs up the installed folder and replaces it. Your settings and wallpaper copies are kept.
+With `#main`, OpenCode checks for updates at startup and every 24 hours, installs a newer commit and reloads the
+plugin. Without `#main`, run `opencode plugin update`. Remove the package with
+`opencode plugin remove github:anak1n-twelf/rune-minimal-pond#main`. Your preferences, the project wallpaper paths and
+the cached copies of your wallpapers live in Rune's plugin stores, outside the package folder, so updates keep them.
+
+`dev/update.ps1` is the updater for zip installs only: it refuses a package install and a junction. For a zip install,
+replace the `minimal-pond` folder with the one from the new release and restart Rune, or run from a checkout of the
+[repository](https://github.com/anak1n-twelf/rune-minimal-pond):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File dev/update.ps1 -Check
+powershell -ExecutionPolicy Bypass -File dev/update.ps1
+```
+
+It downloads the latest release zip, backs up the installed folder and replaces it.
 
 ## Uninstall
 

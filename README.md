@@ -74,16 +74,39 @@ with your photo, and its cards get a little more blur. The **Moving light** slid
 
 ## Install
 
-1. Download `minimal-pond-*.zip` from the
-   [latest release](https://github.com/anak1n-twelf/rune-minimal-pond/releases/latest) and extract it into your Rune
-   plugins folder. The zip already contains the `minimal-pond` folder.
+```sh
+opencode plugin add github:anak1n-twelf/rune-minimal-pond#main
+```
+
+Requires **OpenCode Rune** with plugin contract **1.22** or newer. With `#main`, OpenCode Desktop checks for updates
+at startup and every 24 hours, installs them and reloads the plugin. On first start, confirm Minimal Pond when OpenCode
+Desktop asks for its capabilities: it asks only for `shaders`. Then in **Settings › Appearance**, choose the
+**Minimal Pond** theme and the dark colour scheme.
+
+Remove a zip or manual copy first: the `minimal-pond` folder under `%APPDATA%\rune-opencode\plugins` (and any copy
+passed to `--plugin-dir`). OpenCode rejects a second plugin with the same ID (`Duplicate plugin ID`), and the package
+does not load while that copy exists. Remove the package with
+`opencode plugin remove github:anak1n-twelf/rune-minimal-pond#main`.
+
+The package carries `minimal-pond/plugin.toml`, the modules (the WGSL shader is in `minimal-pond/shader.js`), both
+locales and the manual images. Your settings, the project wallpaper paths and the cached copies of your wallpapers
+live in Rune's plugin stores, outside the package folder, so updates keep them.
+
+### Manual install (zip)
+
+The zip from the [latest release](https://github.com/anak1n-twelf/rune-minimal-pond/releases/latest) is the manual
+alternative to the package. This copy must be removed again before installing the package.
+
+1. Download `minimal-pond-*.zip` and its `minimal-pond-*.zip.sha256` file, and check the SHA-256 against the digest
+   in the `.sha256` file (`Get-FileHash minimal-pond-<version>.zip -Algorithm SHA256` on Windows).
+2. Extract the zip into your Rune plugins folder. The zip already contains the `minimal-pond` folder.
    - Windows: `%APPDATA%\rune-opencode\plugins`, so you end up with `plugins\minimal-pond\plugin.toml`.
    - Or any folder you pass to Rune with `--plugin-dir`.
-2. Restart Rune and allow the `shaders` capability when it asks.
-3. In **Settings › Appearance**, choose the **Minimal Pond** theme and the dark colour scheme.
+3. Restart Rune and allow the `shaders` capability when it asks.
+4. In **Settings › Appearance**, choose the **Minimal Pond** theme and the dark colour scheme.
 
-Requirements: **OpenCode Rune** with plugin contract **1.22** or newer. Tested on Windows; macOS and Linux are
-untested. Do not enable the plugin both from the plugins folder and from `--plugin-dir`.
+Tested on Windows; macOS and Linux are untested. Do not enable the plugin both from the plugins folder and from
+`--plugin-dir`.
 
 Read the full guide in [`minimal-pond/README.md`](minimal-pond/README.md): every setting, limits, compatibility and how
 it works.
@@ -96,11 +119,29 @@ the block.
 ```text
 Install the Minimal Pond plugin for OpenCode Rune on this Windows machine.
 
+1. Check for an old zip or manual copy at %APPDATA%\rune-opencode\plugins\minimal-pond. If it is a junction or
+   reparse point, stop and tell me: it is a development checkout. If it is a normal folder, stop and ask me before
+   removing it; the package does not load while a copy with the same plugin ID exists.
+2. Run: opencode plugin add github:anak1n-twelf/rune-minimal-pond#main
+   If opencode is not on PATH, use the opencode CLI shipped with OpenCode Rune.
+3. Do not edit other plugins or other entries in ~/.config/opencode. Do not start, restart or reconfigure Rune.
+4. Report the installed version and tell me to confirm Minimal Pond when OpenCode Desktop asks for its capabilities
+   (only "shaders"), then choose the Minimal Pond theme with the dark scheme in Settings > Appearance. Tell me to
+   reload it in Settings > Extensions > Plugins if needed.
+
+If anything fails, stop and show me the error.
+```
+
+### Manual install with an agent (zip)
+
+```text
+Install the Minimal Pond plugin for OpenCode Rune on this Windows machine from the latest release zip.
+
 Source: https://github.com/anak1n-twelf/rune-minimal-pond (latest release)
 Target: %APPDATA%\rune-opencode\plugins\minimal-pond
 
-1. Read the latest release with the GitHub API. Download the asset named minimal-pond-*.zip and its .sha256 file to a
-   temp folder, and check that the SHA-256 matches.
+1. Read the latest release with the GitHub API. Download the asset named minimal-pond-*.zip and its
+   minimal-pond-*.zip.sha256 file to a temp folder, and check that the SHA-256 matches.
 2. Check that the zip contains minimal-pond/plugin.toml and minimal-pond/init.js, and read the version from
    plugin.toml.
 3. If the target exists and is a junction or reparse point, stop and tell me: that is a development checkout and I
@@ -119,18 +160,25 @@ The agent needs PowerShell and network access; no admin rights. It does not touc
 
 ## Updating
 
-Rune updates the app, not the plugins in that folder. To update, replace the `minimal-pond` folder with the one from
-the new release and restart Rune, or run the updater from a checkout of this repository:
+With `#main`, OpenCode checks for updates at startup and every 24 hours, installs a newer commit and reloads the
+plugin. Without `#main`, run `opencode plugin update`. Remove the package with
+`opencode plugin remove github:anak1n-twelf/rune-minimal-pond#main`.
+
+Your settings, the project wallpaper paths and the cached copies of your wallpapers live in Rune's plugin stores,
+outside the package folder, so updates keep them. See the [changelog](minimal-pond/CHANGELOG.md) for what changed.
+
+### Updating a zip install
+
+`dev/update.ps1` is for zip installs only: it refuses a package install and a junction. Replace the `minimal-pond`
+folder with the one from the new release and restart Rune, or run from a checkout of this repository:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File dev/update.ps1 -Check
 powershell -ExecutionPolicy Bypass -File dev/update.ps1
 ```
 
-It downloads the latest release, backs up the installed folder and replaces it. It refuses to replace a junction.
+It downloads the latest release zip, backs up the installed folder and replaces it.
 
-Your settings and the copies of your wallpapers live in Rune's plugin store, outside the plugin folder, so an update
-keeps them.
 
 ## Repository layout
 
@@ -148,7 +196,8 @@ keeps them.
 | `minimal-pond/docs/images/` | The screenshots used in this README |
 | `minimal-pond/test/` | Offline checks that need only `node` |
 | `dev/check.ps1` · `dev/check.sh` | Load the plugin in an isolated Rune instance; manifest, syntax, locale and offline checks |
-| `dev/update.ps1` | Downloads the latest release, backs up and replaces the installed plugin |
+| `dev/update.ps1` | Zip installs only: downloads the latest release, backs up and replaces the installed plugin; refuses package installs and junctions |
+| `package.json` | Root package for `opencode plugin add`: `exports` for the GUI manifest (`./gui-experimental`) and a tight `files` list |
 | `plugin.schema.json` | Schema for `plugin.toml` (editor hint) |
 
 ## Project docs

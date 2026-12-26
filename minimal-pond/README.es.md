@@ -103,27 +103,55 @@ Las versiones antiguas de Signal como
 
 ## Instalar
 
-1. Descarga `minimal-pond-*.zip` de la
-   [última versión](https://github.com/anak1n-twelf/rune-minimal-pond/releases/latest) y extráelo en la carpeta de
-   plugins de Rune (Windows: `%APPDATA%\rune-opencode\plugins`). El zip ya contiene la carpeta
-   `minimal-pond`, así que te queda `plugins\minimal-pond\plugin.toml`.
-2. Reinicia Rune. Al primer arranque pide permiso para las capacidades declaradas en `plugin.toml`.
-   Minimal Pond solo pide `shaders`. Apruébala.
+```sh
+opencode plugin add github:anak1n-twelf/rune-minimal-pond#main
+```
+
+Requiere OpenCode Rune con contrato de plugins **1.22**. Con `#main`, OpenCode Desktop busca actualizaciones al
+arrancar y cada 24 horas, las instala y recarga el plugin. En el primer arranque, aprueba la capacidad `shaders`
+cuando Rune la pida. El paquete lleva `minimal-pond/plugin.toml`, los módulos (el shader WGSL está en
+`minimal-pond/shader.js`), los dos idiomas y las imágenes del manual.
+
+Antes quita cualquier copia del zip o manual: `%APPDATA%\rune-opencode\plugins\minimal-pond` (o la carpeta que pasas
+a `--plugin-dir`). OpenCode rechaza un segundo plugin con el mismo ID (`Duplicate plugin ID`), y el paquete no carga
+mientras exista esa copia. Quita el paquete con
+`opencode plugin remove github:anak1n-twelf/rune-minimal-pond#main`.
+
+### Instalación manual (zip)
+
+1. Descarga `minimal-pond-*.zip` y su archivo `minimal-pond-*.zip.sha256` de la
+   [última versión](https://github.com/anak1n-twelf/rune-minimal-pond/releases/latest), y comprueba el SHA-256 con el
+   resumen del archivo `.sha256`. Extrae el zip en la carpeta de plugins de Rune (Windows:
+   `%APPDATA%\rune-opencode\plugins`). El zip ya contiene la carpeta `minimal-pond`, así que te queda
+   `plugins\minimal-pond\plugin.toml`.
+2. Reinicia Rune. Al primer arranque pide permiso para las capacidades declaradas en `plugin.toml`. Minimal Pond solo
+   pide `shaders`. Apruébala.
 3. Sigue el [Inicio rápido](#inicio-rápido).
 
-También puedes arrancar Rune con `--plugin-dir` apuntando a la carpeta que contiene `minimal-pond`.
-No uses las dos formas a la vez: el plugin se cargaría dos veces.
+También puedes arrancar Rune con `--plugin-dir` apuntando a la carpeta que contiene `minimal-pond`. No uses las dos
+formas a la vez: el plugin se cargaría dos veces.
 
-Para desactivar el plugin sin desinstalarlo, usa el interruptor de **Ajustes › Extensiones ›
-Plugins**. **Recargar**, en la misma página, lo vuelve a cargar tras un fallo.
+Para desactivar el plugin sin desinstalarlo, usa el interruptor de **Ajustes › Extensiones › Plugins**. **Recargar**,
+en la misma página, lo vuelve a cargar tras un fallo.
 
 ## Actualizar
 
-Rune actualiza la app, no los plugins de esa carpeta. Sustituye la carpeta `minimal-pond` por la de
-la versión nueva y reinicia Rune, o ejecuta `dev/update.ps1` desde una copia del
-[repositorio](https://github.com/anak1n-twelf/rune-minimal-pond): descarga la última versión, hace
-una copia de seguridad de la carpeta instalada y la sustituye. Tus ajustes y las copias de los fondos
-se conservan.
+Con `#main`, OpenCode busca actualizaciones al arrancar y cada 24 horas, instala un commit más nuevo y recarga el
+plugin. Sin `#main`, ejecuta `opencode plugin update`. Quita el paquete con
+`opencode plugin remove github:anak1n-twelf/rune-minimal-pond#main`. Tus preferencias, las rutas de los fondos por
+proyecto y las copias guardadas de tus fondos viven en los stores del plugin de Rune, fuera de la carpeta del paquete,
+así que las actualizaciones las conservan.
+
+`dev/update.ps1` es el actualizador solo para instalaciones por zip: rechaza un paquete instalado y un cruce
+(junction). Para una instalación por zip, sustituye la carpeta `minimal-pond` por la de la versión nueva y reinicia
+Rune, o ejecútalo desde una copia del [repositorio](https://github.com/anak1n-twelf/rune-minimal-pond):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File dev/update.ps1 -Check
+powershell -ExecutionPolicy Bypass -File dev/update.ps1
+```
+
+Descarga el zip de la última versión, hace una copia de seguridad de la carpeta instalada y la sustituye.
 
 ## Desinstalar
 

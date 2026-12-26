@@ -66,7 +66,49 @@ if (missing.length || extra.length) {
 console.log("dev/check.sh: locales match (" + en.length + " keys)");
 ' || fail "en.json and es.json do not have the same keys"
 
-# 4. Offline tests.
+# 4. Root package.json for `opencode plugin add`: name, version, export target and files list.
+node - "$repo_dir" <<'NODE'
+const fs = require("fs"), path = require("path");
+const root = process.argv[2];
+const fail = (m) => { console.error("dev/check.sh: " + m); process.exit(1); };
+let pkg;
+try { pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")); } catch (e) { fail("package.json: " + e.message); }
+const toml = fs.readFileSync(path.join(root, "minimal-pond", "plugin.toml"), "utf8");
+const ver = (/^version = "([^"]+)"/m.exec(toml) || [])[1];
+if (pkg.name !== "rune-minimal-pond") fail("package.json name must be rune-minimal-pond (found " + pkg.name + ")");
+if (pkg.version !== ver) fail("package.json version " + pkg.version + " differs from plugin.toml " + ver);
+if (pkg.type === "module") fail("package.json must not set type: module (the GUI modules are CommonJS)");
+const exp = pkg.exports || {};
+const target = exp["./gui-experimental"];
+if (typeof target !== "string" || !target) fail("package.json exports[\"./gui-experimental\"] is missing");
+if (path.basename(target) !== "plugin.toml") fail("package.json ./gui-experimental does not point to plugin.toml");
+if (!fs.existsSync(path.resolve(root, target))) fail("package.json ./gui-experimental target is missing: " + target);
+if (!Array.isArray(pkg.files) || pkg.files.length === 0) fail("package.json has no files list");
+function walk(dir, out) {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (ent.name === ".git" || ent.name === "node_modules") continue;
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) walk(full, out);
+    else out.push(path.relative(root, full).replace(/\\/g, "/"));
+  }
+  return out;
+}
+const all = walk(root, []);
+const glob = (p) => new RegExp("^" + p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]") + "$");
+const covered = new Set();
+for (const entry of pkg.files) {
+  const clean = String(entry).replace(/^\.\//, "").replace(/\/$/, "");
+  const re = glob(clean);
+  const hits = all.filter((f) => f === clean || f.startsWith(clean + "/") || re.test(f));
+  if (hits.length === 0) fail("package.json files entry matches nothing: " + entry);
+  for (const f of hits) covered.add(f);
+}
+for (const f of all) {
+  if (f.startsWith("minimal-pond/") && !f.startsWith("minimal-pond/test/") && !covered.has(f)) fail("plugin file not in package.json files: " + f);
+}
+NODE
+
+# 5. Offline tests.
 for file in "$plugin_dir"/test/*.test.js; do
 	node "$file" || fail "test failed: $file"
 done

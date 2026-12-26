@@ -1,13 +1,16 @@
 <#
 .SYNOPSIS
-  Installs or updates the Minimal Pond plugin from its GitHub releases.
+  Installs or updates a zip install of the Minimal Pond plugin from its GitHub releases.
 
 .DESCRIPTION
-  Rune does not update plugins; it only updates the app. This script downloads the latest release asset
-  (minimal-pond-<version>.zip), backs up the installed folder, and replaces it. Minimal Pond's settings live in Rune's own
-  store, outside the plugin folder, so they are never touched.
+  Zip installs only. Rune does not update zip plugins; it only updates the app. This script downloads the latest
+  release asset (minimal-pond-<version>.zip), backs up the installed folder, and replaces it. Minimal Pond's settings,
+  chosen wallpaper paths and cached wallpaper copies live in Rune's plugin store, outside the plugin folder, so they are
+  never touched.
 
-  It refuses to replace a junction (the development setup); update that checkout with git instead.
+  It refuses to run when Minimal Pond is installed as a package (opencode plugin add): update that one with
+  "opencode plugin update". It also refuses to replace a junction or symbolic link (a development checkout or a
+  package link).
 
 .PARAMETER PluginsDir
   The Rune plugins folder. Default: %APPDATA%\rune-opencode\plugins
@@ -19,7 +22,8 @@
   Only print the installed and latest versions.
 
 .PARAMETER Force
-  Replace even when the installed version looks current, or when the target is a junction.
+  For a zip install, replace even when the installed version looks current. It never overrides a package install or
+  a junction.
 
 .EXAMPLE
   pwsh dev/update.ps1 -Check
@@ -38,12 +42,94 @@ $ErrorActionPreference = "Stop"
 $target = Join-Path $PluginsDir "minimal-pond"
 $headers = @{ "User-Agent" = "rune-minimal-pond-updater"; "Accept" = "application/vnd.github+json" }
 
+# JSONC (comments and trailing commas) as text, or $null when the file cannot be read.
+function Read-ConfigText([string]$Path) {
+  try {
+    $raw = Get-Content -Path $Path -Raw -ErrorAction Stop
+  } catch {
+    return $null
+  }
+  $out = New-Object System.Text.StringBuilder
+  $inString = $false
+  $escape = $false
+  $i = 0
+  while ($i -lt $raw.Length) {
+    $c = $raw[$i]
+    if ($inString) {
+      [void]$out.Append($c)
+      if ($escape) { $escape = $false }
+      elseif ($c -eq '\') { $escape = $true }
+      elseif ($c -eq '"') { $inString = $false }
+      $i += 1
+    } elseif ($c -eq '"') {
+      $inString = $true
+      [void]$out.Append($c)
+      $i += 1
+    } elseif ($c -eq '/' -and $i + 1 -lt $raw.Length -and $raw[$i + 1] -eq '/') {
+      while ($i -lt $raw.Length -and $raw[$i] -ne "`n") { $i += 1 }
+    } elseif ($c -eq '/' -and $i + 1 -lt $raw.Length -and $raw[$i + 1] -eq '*') {
+      $i += 2
+      while ($i + 1 -lt $raw.Length -and -not ($raw[$i] -eq '*' -and $raw[$i + 1] -eq '/')) { $i += 1 }
+      $i += 2
+    } else {
+      [void]$out.Append($c)
+      $i += 1
+    }
+  }
+  return $out.ToString()
+}
+
+# A Minimal Pond entry in OpenCode's "plugins" config (a package install), or $null.
+function Get-PackagePlugin {
+  $dirs = @()
+  if ($env:XDG_CONFIG_HOME) { $dirs += (Join-Path $env:XDG_CONFIG_HOME "opencode") }
+  if ($env:USERPROFILE) { $dirs += (Join-Path $env:USERPROFILE ".config\opencode") }
+  if ($env:HOME) { $dirs += (Join-Path $env:HOME ".config\opencode") }
+  $seen = @{}
+  foreach ($dir in $dirs) {
+    if ($seen.ContainsKey($dir)) { continue }
+    $seen[$dir] = $true
+    foreach ($name in @("opencode.jsonc", "opencode.json")) {
+      $path = Join-Path $dir $name
+      if (-not (Test-Path -LiteralPath $path)) { continue }
+      $text = Read-ConfigText $path
+      if ($null -eq $text) { continue }
+      $config = $null
+      try { $config = ([regex]::Replace($text, ',(?=\s*[}\]])', '') | ConvertFrom-Json) } catch { $config = $null }
+      if ($null -ne $config) {
+        $prop = $config.PSObject.Properties["plugins"]
+        if ($null -ne $prop) {
+          foreach ($entry in @($prop.Value)) {
+            if ($entry -is [string] -and $entry -match 'minimal-pond') {
+              return @{ Path = $path; Entry = $entry }
+            }
+          }
+        }
+      } elseif ($text -match '"plugins"\s*:\s*\[[^\]]*minimal-pond') {
+        return @{ Path = $path; Entry = "minimal-pond" }
+      }
+    }
+  }
+  return $null
+}
+
 function Get-InstalledVersion {
   $manifest = Join-Path $target "plugin.toml"
   if (-not (Test-Path $manifest)) { return $null }
   $m = Select-String -Path $manifest -Pattern '^\s*version\s*=\s*"([^"]+)"' | Select-Object -First 1
   if ($m) { return $m.Matches[0].Groups[1].Value }
   return "unknown"
+}
+
+# A package install lives in OpenCode's cache and is listed in its config. A zip copy next to it would
+# duplicate the plugin ID, so this script leaves package installs alone completely.
+$package = Get-PackagePlugin
+if ($package) {
+  Write-Host "Minimal Pond is installed as a package ($($package.Entry)) in $($package.Path)."
+  Write-Host "This script only updates zip installs and will not touch it."
+  Write-Host "Update the package with: opencode plugin update"
+  if ($Check) { return }
+  throw "Minimal Pond is installed as a package. Update it with 'opencode plugin update'; to use the zip instead, remove the package first with 'opencode plugin remove'."
 }
 
 Write-Host "Querying https://github.com/$Repo/releases/latest ..."
@@ -64,8 +150,8 @@ if ($installed -eq $release.tag_name.TrimStart("v") -and -not $Force) {
 
 if (Test-Path $target) {
   $item = Get-Item $target -Force
-  if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and -not $Force) {
-    throw "$target is a junction (development setup). Update that checkout with git, or pass -Force to replace the junction with a copy."
+  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw "$target is a junction or symbolic link (development checkout or package link). This script only updates zip installs and will not replace it."
   }
 }
 
@@ -87,12 +173,7 @@ if (Test-Path $target) {
   $backup = Join-Path $backups ("minimal-pond-" + $stamp)
   Copy-Item $target $backup -Recurse -Force
   Write-Host "Backup: $backup"
-  if (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-    Remove-Item $target -Recurse -Force
-  } else {
-    # Remove the junction itself, not its contents.
-    cmd /c rmdir "$target" | Out-Null
-  }
+  Remove-Item $target -Recurse -Force
 }
 
 New-Item -ItemType Directory -Force $PluginsDir | Out-Null
@@ -102,4 +183,4 @@ Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ""
 Write-Host "Installed $($release.tag_name) at $target"
 Write-Host "Reload it in Rune: Settings > Extensions > Plugins > Minimal Pond > Reload, or restart Rune."
-Write-Host "Minimal Pond's settings in Rune's plugin store were not touched."
+Write-Host "Minimal Pond's settings and cached wallpapers in Rune's plugin store were not touched."
