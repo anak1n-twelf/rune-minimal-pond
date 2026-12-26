@@ -113,8 +113,8 @@ cuando Rune la pida. El paquete lleva `minimal-pond/plugin.toml`, los módulos (
 `minimal-pond/shader.js`), los dos idiomas y las imágenes del manual.
 
 Antes quita cualquier copia del zip o manual: `%APPDATA%\rune-opencode\plugins\minimal-pond` (o la carpeta que pasas
-a `--plugin-dir`). OpenCode rechaza un segundo plugin con el mismo ID (`Duplicate plugin ID`), y el paquete no carga
-mientras exista esa copia. Quita el paquete con
+a `--plugin-dir`). Si están las dos, OpenCode carga la copia local sin dar ningún error, y el
+paquete y sus actualizaciones no se usan hasta que quites esa copia. Quita el paquete con
 `opencode plugin remove github:anak1n-twelf/rune-minimal-pond#main`.
 
 ### Instalación manual (zip)

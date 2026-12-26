@@ -112,8 +112,8 @@ asks for it. The package carries `minimal-pond/plugin.toml`, the modules (the WG
 `minimal-pond/shader.js`), both locales and the manual images.
 
 Remove a zip or manual copy first: `%APPDATA%\rune-opencode\plugins\minimal-pond` (or the folder you pass to
-`--plugin-dir`). OpenCode rejects a second plugin with the same ID (`Duplicate plugin ID`), and the package does not
-load while that copy exists. Remove the package with
+`--plugin-dir`). If both are present, OpenCode loads the local copy without any error, and the package and its updates
+are not used until that copy is removed. Remove the package with
 `opencode plugin remove github:anak1n-twelf/rune-minimal-pond#main`.
 
 ### Manual install (zip)

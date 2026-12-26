@@ -84,8 +84,8 @@ Desktop asks for its capabilities: it asks only for `shaders`. Then in **Setting
 **Minimal Pond** theme and the dark colour scheme.
 
 Remove a zip or manual copy first: the `minimal-pond` folder under `%APPDATA%\rune-opencode\plugins` (and any copy
-passed to `--plugin-dir`). OpenCode rejects a second plugin with the same ID (`Duplicate plugin ID`), and the package
-does not load while that copy exists. Remove the package with
+passed to `--plugin-dir`). If both are present, OpenCode loads the local copy without any error, and the package and its updates
+are not used until that copy is removed. Remove the package with
 `opencode plugin remove github:anak1n-twelf/rune-minimal-pond#main`.
 
 The package carries `minimal-pond/plugin.toml`, the modules (the WGSL shader is in `minimal-pond/shader.js`), both
@@ -121,7 +121,8 @@ Install the Minimal Pond plugin for OpenCode Rune on this Windows machine.
 
 1. Check for an old zip or manual copy at %APPDATA%\rune-opencode\plugins\minimal-pond. If it is a junction or
    reparse point, stop and tell me: it is a development checkout. If it is a normal folder, stop and ask me before
-   removing it; the package does not load while a copy with the same plugin ID exists.
+   removing it; while both exist, OpenCode loads that folder instead
+   of the package.
 2. Run: opencode plugin add github:anak1n-twelf/rune-minimal-pond#main
    If opencode is not on PATH, use the opencode CLI shipped with OpenCode Rune.
 3. Do not edit other plugins or other entries in ~/.config/opencode. Do not start, restart or reconfigure Rune.
