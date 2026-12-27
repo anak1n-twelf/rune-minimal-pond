@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3 - 2026-12-27
+
+- **Much less work for the graphics card.** Every letter of the chat searched its whole row for a picture's frame, and pictures and BetterUI's board went through every search. With a short chat at rest in a 1500 x 1180 window, OpenCode went from 5.0 % to 3.0 % of an RTX 5080; the bigger the window and the more text, the more it saves. BetterUI's board draws more smoothly, and it looks the same.
+- **BetterUI's board is solid from the first second.** While the full shader was still compiling, the board was taken for the tray of queued messages and the photo showed through it in stripes.
+
 ## 0.3.2 - 2026-12-26
 
 - **Minimal Pond recognises its own settings page again.** Current OpenCode versions name it `minimal-pond.minimal-pond`, so **Fade the wallpaper → In Settings** also faded the page where you adjust it.

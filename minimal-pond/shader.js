@@ -556,10 +556,29 @@ fn mp_is_matte(c: vec3<f32>) -> bool { return mp_near(c, mp_media_matte()); }
 fn mp_media_guard(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, axisPt: vec2<f32>) -> bool {
     var back = false;
     var ahead = false;
+    // Every letter of the chat asks this, and nearly always there is no picture on its row. So a side is given up at the
+    // window's edge or after 32 pt of plain page in a row: a picture's matte would have come first. The page is one step
+    // short of opaque (prefs.js), so a picture with a flat area in the page's very colour is not taken for it.
+    var plainBack = 0;
+    var plainAhead = 0;
     for (var i: i32 = 1; i <= 300; i = i + 1) {
         let o = axisPt * 4.0 * f32(i);
-        if (!back && mp_is_matte(mp_over_deep(rune_sample_srgb(clamp(uv - o, lo, hi))))) { back = true; }
-        if (!ahead && mp_is_matte(mp_over_deep(rune_sample_srgb(clamp(uv + o, lo, hi))))) { ahead = true; }
+        if (!back) {
+            let at = uv - o;
+            let s = rune_sample_srgb(clamp(at, lo, hi));
+            let c = mp_over_deep(s);
+            if (mp_is_matte(c)) { back = true; }
+            plainBack = select(0, plainBack + 1, s.a < 0.998 && mp_near(c, mp_base()));
+            if (plainBack >= 8 || min(at.x, at.y) < 0.0) { return false; }
+        }
+        if (!ahead) {
+            let at = uv + o;
+            let s = rune_sample_srgb(clamp(at, lo, hi));
+            let c = mp_over_deep(s);
+            if (mp_is_matte(c)) { ahead = true; }
+            plainAhead = select(0, plainAhead + 1, s.a < 0.998 && mp_near(c, mp_base()));
+            if (plainAhead >= 8 || max(at.x, at.y) > 1.0) { return false; }
+        }
         if (back && ahead) { return true; }
     }
     return false;
@@ -800,6 +819,13 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let g1 = rings[1];
     let v0 = g0.votes;
     let v1 = g1.votes;
+    // Deep inside a picture or BetterUI's board: nothing of OpenCode's within 20 pt, so it stays as drawn. Said here, before
+    // the long searches below, which would come to the same.
+    if (keep > 0.999 && raw.a > 0.998 && textA <= 0.0 && rune_param(36u) + rune_param(48u) + rune_param(50u) + rune_param(51u) + rune_param(52u) < 0.5
+        && mp_count(center) + mp_count(v0) + mp_count(v1) + mp_count(rings[2].votes) + mp_count(rings[3].votes) < 0.5
+        && g0.tint + g1.tint + rings[2].tint + rings[3].tint + g0.smoke + g1.smoke < 0.5 && !mp_smoke_fill(c0, keep)) {
+        return rune_from_srgb(vec4<f32>(mix(c0, mp_unpack(rune_param(60u)), dots), 1.0));
+    }
     // The right panel has its own strength, and a web page in it another. Bare ground is neither.
     // Skipped when nothing would change: the search costs samples.
     var side: i32 = 0;
@@ -1085,7 +1111,20 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     if (keep < 0.999 && v.w < 0.5) { k = k * keep; }
     // The logo, found and recoloured as the full shader does (same probes, same thresholds).
     var cb = c0;
-    if (keep > 0.999 && raw.a > 0.998 && v.x + v.z < 0.5 && !smoked && rune_param(50u) < 0.5 && mp_in_tray(uv, lo, hi, u_rune.scale / u_rune.pixel_size)) {
+    // The tray is the page's own colour with letters on it. BetterUI's board stands in the same place, in colours of
+    // its own: with none of that colour, fully opaque, close by it is no tray, or the photo would show
+    // through it in stripes. (The page beside the board has the colour, but is one step short of opaque.)
+    var pageNear = v.y > 0.5;
+    if (!pageNear) {
+        let step = u_rune.scale / u_rune.pixel_size;
+        for (var i: i32 = 0; i < 16; i = i + 1) {
+            let a = f32(i) * 0.78539816;
+            let r = select(4.0, 10.0, i > 7);
+            let s = rune_sample_srgb(clamp(uv + vec2<f32>(cos(a), sin(a)) * r * step, lo, hi));
+            if (s.a > 0.998 && mp_near(mp_over_deep(s), mp_base())) { pageNear = true; }
+        }
+    }
+    if (pageNear && keep > 0.999 && raw.a > 0.998 && v.x + v.z < 0.5 && !smoked && rune_param(50u) < 0.5 && mp_in_tray(uv, lo, hi, u_rune.scale / u_rune.pixel_size)) {
         k = rune_param(3u);
         cb = mp_tray_fill(c0);
     }
