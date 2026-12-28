@@ -53,6 +53,7 @@ function load(opts) {
 		},
 		setSide() {},
 		setPage() {},
+		setAsking() {},
 		setReduce() {},
 		texturePath: () => "",
 		setLogoHere() {},

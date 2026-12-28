@@ -273,6 +273,16 @@ ok(parens === 0, "WGSL parentheses balanced");
 	// The tray of queued messages: told from the page by its alpha, and in both shaders alike.
 	ok(Prefs.themeSpec().dark.v2Overrides["v2-background-bg-base"].endsWith("fe"), "the page stays one step short of opaque, which the tray search needs");
 	ok([Built.full, Built.quick].every((x) => (x.match(/mp_in_tray\(/g) || []).length === 2 && (x.match(/mp_tray_fill\(/g) || []).length === 2), "both shaders give queued messages the composer's glass");
+	// A question's card: the same search with short steps, and only while the session waits for an answer.
+	const asks = (v) => Shader.uniformValues(Prefs.resolve({}), true, true, 0, 0, false, false, false, false, false, null, v)[62];
+	ok(asks(true) === 1 && asks(false) === 0 && asks(undefined) === 0, "uniform 62 says that a question is open");
+	ok(/let surfaceNear = [^;]*\|\| tintAround \|\| tintFlat;/.test(Built.full), "the middle of the active tab counts as a surface");
+	ok([Built.full, Built.quick].every((x) => x.includes("rune_param(62u)") && x.includes("select(10.0, 5.0, asking)")), "both shaders search a question's card in short steps");
+	// Every search steps shorter than what it looks for, and one softened pixel never decides: else stripes, combs and dots.
+	ok([Built.full, Built.quick].every((y) => y.includes("let left = wide / 6.0;") && !y.includes("select(wide, wide / 6.0")), "the tray search cannot jump over the 12 pt strip beside it");
+	ok([Built.full, Built.quick].every((y) => (y.match(/mp_is_matte\(c\) && mp_matte_on\(/g) || []).length === 2 && y.includes("mp_is_matte(c0) && mp_matte_on(")), "a one-pixel edge in the matte's colour is no picture frame");
+	ok(Built.full.includes("(mp_bare_page(p - near, lo, hi) || mp_bare_page(p + near, lo, hi))"), "bare page beside the tray is seen at two points");
+	ok(Built.quick.includes("pageNear && !inSide"), "the stand-in shader sees no tray in the right panel");
 	ok(Built.full.length < 60000, "room left for Signal's light (" + Built.full.length + ")");
 }
 {

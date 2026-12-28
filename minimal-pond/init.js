@@ -681,10 +681,33 @@ module.exports = plugin.defineWindow((ctx) => {
 			// the poll below still catches navigation
 		}
 	}
+	// A question or a permission of the session on screen: its card takes the composer's glass.
+	let sessions = null;
+	function applyAsking() {
+		if (disposed || sessions === null) {
+			return;
+		}
+		let status = null;
+		try {
+			const session = sessions.Routed();
+			status = session !== null && session !== undefined ? session.status : null;
+		} catch (e) {
+			// older host: no session state
+		}
+		effect.setAsking(status === "waiting-question" || status === "waiting-permission");
+	}
+	try {
+		sessions = ctx.GetService("Sessions");
+		sessions.Changed.Connect(applyAsking);
+		sessions.RoutedChanged.Connect(applyAsking);
+	} catch (e) {
+		// the poll below still asks, when the host has sessions at all
+	}
 	prefs.Changed.Connect(applyReduce);
 	task.spawn(async () => {
 		while (!disposed) {
 			routeChanged();
+			applyAsking();
 			await task.wait(0.25);
 		}
 	});

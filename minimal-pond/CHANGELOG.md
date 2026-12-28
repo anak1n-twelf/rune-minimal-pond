@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.5 - 2026-12-27
+
+- **No more bars on queued messages.** In a narrow window, with a card at the foot of the sidebar (go-usage's quota), the tray above the composer came out in vertical bars: the search for its edge took steps longer than the strip beside it.
+- **No more lines on the search box of Home.** The softened edge of the box has, for one pixel, the colour that marks a picture's frame, and some columns passed for part of a picture.
+- **Cards keep one surface:** the lower edge of a sidebar card came out as a comb, tall hovered rows had an opaque middle, and a sidebar card changed strength halfway up with the terminal open.
+- **Dots and dashes along the chat's edges are gone:** on its top edge with a menu open, and beside a selected session.
+- **While the full shader is still compiling,** cards in the right panel no longer show a brick pattern.
+- With the right panel very wide, a narrow chat keeps the chat's strength instead of a sidebar card's. The wallpaper preview has no stripes at a scale of 125 %.
+
+## 0.3.4 - 2026-12-27
+
+- **Questions follow the composer:** the card of a question takes the Composer slider and fill, all of it. The wallpaper showed through it in a brick pattern, because the search for the tray of queued messages met only parts of the card.
+- **The active tab is glass all over:** a dark band crossed its middle, where the wallpaper did not show.
+
 ## 0.3.3 - 2026-12-27
 
 - **Much less work for the graphics card.** Every letter of the chat searched its whole row for a picture's frame, and pictures and BetterUI's board went through every search. With a short chat at rest in a 1500 x 1180 window, OpenCode went from 5.0 % to 3.0 % of an RTX 5080; the bigger the window and the more text, the more it saves. BetterUI's board draws more smoothly, and it looks the same.

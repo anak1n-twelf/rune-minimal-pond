@@ -31,7 +31,7 @@ function lightAmount(prefs) {
 }
 
 // reduce: 0..1, how much the wallpaper fades right now (Settings or a dialog open, from prefs).
-function uniformValues(prefs, active, small, sideWidth, reduce, logoHere, preview, animated, entering, page, light) {
+function uniformValues(prefs, active, small, sideWidth, reduce, logoHere, preview, animated, entering, page, light, asking) {
 	const out = [];
 	for (let i = 0; i < UNIFORM_FLOATS; i += 1) {
 		out.push(0);
@@ -84,6 +84,7 @@ function uniformValues(prefs, active, small, sideWidth, reduce, logoHere, previe
 	out[51] = entering === true ? 1 : 0;
 	out[52] = page === true ? 1 : 0;
 	out[53] = logo.pages / 100;
+	out[62] = asking === true ? 1 : 0;
 	out[49] = Prefs.CARD_BLUR;
 	const keepK = 1 - Prefs.clamp(Prefs.toNumber(reduce) ?? 0, 0, 1);
 	out[1] *= keepK;
@@ -119,6 +120,7 @@ const SOURCE = `
 //   48 wallpaper preview on screen (0/1)   49 blur behind cards (logical pt, 0..40)
 //   50 Home or new-session screen showing (0/1)   51 new-session screen fading in (0/1)
 //   52 web page showing in the right panel (0/1)   53 wallpaper through web pages (0..1)
+//   62 the session on screen waits for an answer (0/1): its card stands above the composer
 //   8..30 six background tokens as straight sRGB triples:
 //     8..10  background-bg-deep       (sidebar, title bar, window ground / gaps)
 //    12..14  background-bg-base       (chat frame, side panel, cards, settings)
@@ -213,16 +215,17 @@ fn mp_card_fill() -> vec3<f32> { return vec3<f32>(0.1176471, 0.1254902, 0.145098
 
 // A raised token laid on the page with some transparency (search boxes): on the straight line from
 // the page's colour to layer 02.
-fn mp_sheer(c: vec3<f32>) -> bool {
-    let d = mp_layer2() - mp_base();
-    let t = dot(c - mp_base(), d) / max(dot(d, d), 0.000001);
-    return t > 0.2 && t < 1.0 && mp_same(c, mp_base() + d * t, 0.0035);
+fn mp_sheer(c: vec3<f32>, keep: f32) -> bool {
+    let b = mp_base() * keep;
+    let d = mp_layer2() * keep - b;
+    let t = dot(c - b, d) / max(dot(d, d), 0.000001);
+    return t > 0.2 && t < 1.0 && mp_same(c, b + d * t, 0.0035);
 }
 
 fn mp_tint(c: vec3<f32>, keep: f32) -> f32 {
-    if (mp_sheer(c)) { return 1.0; }
-    if (mp_lift(c, mp_deep()) || mp_lift(c, mp_base()) || mp_lift(c, mp_layer1()) || mp_lift(c, mp_layer2())) { return 1.0; }
-    if (keep < 0.999 && (mp_lift(c, mp_deep() * keep) || mp_lift(c, mp_base() * keep) || mp_lift(c, mp_layer1() * keep))) { return 1.0; }
+    if (mp_sheer(c, 1.0) || (keep < 0.999 && mp_sheer(c, keep))) { return 1.0; }
+    if (mp_lift(c, mp_deep()) || mp_lift(c, mp_base()) || mp_lift(c, mp_layer1()) || mp_lift(c, mp_layer2()) || mp_lift(c, mp_layer3()) || mp_lift(c, mp_layer4())) { return 1.0; }
+    if (keep < 0.999 && (mp_lift(c, mp_deep() * keep) || mp_lift(c, mp_base() * keep) || mp_lift(c, mp_layer1() * keep) || mp_lift(c, mp_layer2() * keep))) { return 1.0; }
     return 0.0;
 }
 
@@ -269,8 +272,9 @@ fn mp_mark_at(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, mark: vec3<f32>) -> b
     return mp_same(mp_over_deep(rune_sample_srgb(clamp(uv, lo, hi))), mark, 0.0018);
 }
 fn mp_in_preview(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>) -> bool {
-    for (var i: i32 = 0; i < 480; i = i + 1) {
-        let at = vec2<f32>(uv.x - f32(i) * 2.0 * uvPt.x, uv.y);
+    // Steps of 1.5 pt: at a scale of 1.25 only two pixels of a strip may be its exact colour, and 2 pt jump over them.
+    for (var i: i32 = 0; i < 640; i = i + 1) {
+        let at = vec2<f32>(uv.x - f32(i) * 1.5 * uvPt.x, uv.y);
         if (at.x < lo.x) { return false; }
         let c = mp_over_deep(rune_sample_srgb(clamp(at, lo, hi)));
         let left = mp_same(c, mp_mark_left(), 0.0018);
@@ -278,7 +282,7 @@ fn mp_in_preview(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>) -
         let mark = select(mp_mark_right(), mp_mark_left(), left);
         let a = vec2<f32>(0.0, 4.0 * uvPt.y);
         let b = vec2<f32>(0.0, 9.0 * uvPt.y);
-        if ((mp_mark_at(at + a, lo, hi, mark) && mp_mark_at(at + b, lo, hi, mark)) || (mp_mark_at(at - a, lo, hi, mark) && mp_mark_at(at - b, lo, hi, mark))) { return left; }
+        if ((mp_mark_at(at + a, lo, hi, mark) && mp_mark_at(at + b, lo, hi, mark)) || (mp_mark_at(at - a, lo, hi, mark) && mp_mark_at(at - b, lo, hi, mark))) { return left || i == 0; }
     }
     return false;
 }
@@ -504,6 +508,9 @@ fn mp_smoke_fill(c: vec3<f32>, keep: f32) -> bool {
 // (prefs.js, themeSpec) and shows bare on both sides of the tray; the tray is a second coat of that
 // colour, fully opaque. Below it comes the composer, with nothing bare between. The conversation is
 // opaque too, but from one side of the page to the other, so its rows never reach bare page.
+// A question's card (uniform 62) is filled the same way, but taller, and 7 pt of bare page part it from
+// the composer. Only while one is open the search takes steps too short to jump over that gap or over
+// the strip beside the card: with the long ones some pixels hit them and some did not, in a brick pattern.
 fn mp_solid_at(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>) -> bool {
     return rune_sample_srgb(clamp(uv, lo, hi)).a > 0.998;
 }
@@ -512,12 +519,24 @@ fn mp_bare_page(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>) -> bool {
     return s.a > 0.9 && s.a < 0.998 && mp_near(mp_over_deep(s), mp_base());
 }
 fn mp_in_tray(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>) -> bool {
-    // The tray is 175 pt high at most and the composer never under 70, so steps of 24 pt meet it.
+    // The tray is 175 pt high at most and the composer never under 70. Steps of 10 pt meet its plain fill
+    // on every column, also above its buttons.
+    let asking = rune_param(62u) > 0.5;
+    let down = select(10.0, 5.0, asking) * uvPt.y;
+    let rows = select(23, 180, asking);
     var below = false;
-    for (var i: i32 = 1; i < 10; i = i + 1) {
-        let at = uv + vec2<f32>(0.0, f32(i) * 24.0 * uvPt.y);
+    for (var i: i32 = 1; i < rows; i = i + 1) {
+        let at = uv + vec2<f32>(0.0, f32(i) * down);
+        if (at.y > 1.0) { break; }
         let s = rune_sample_srgb(clamp(at, lo, hi));
         if (s.a < 0.998) {
+            // The gap under a question: the composer's top edge is right below, above its text and buttons.
+            // Beside the round corners of both, the gap is up to 27 pt tall.
+            for (var j: i32 = 0; asking && !below && j < 12; j = j + 1) {
+                let under = at + vec2<f32>(0.0, (4.0 + 2.5 * f32(j)) * uvPt.y);
+                if (mp_near(mp_over_deep(rune_sample_srgb(clamp(under, lo, hi))), mp_layer1())) { below = true; }
+            }
+            if (below) { break; }
             // Beside the composer's round corner the page shows for a moment: 6 pt inwards it does not.
             let inward = vec2<f32>(6.0 * uvPt.x, 0.0);
             if (mp_solid_at(at - inward, lo, hi) || mp_solid_at(at + inward, lo, hi)) { continue; }
@@ -530,13 +549,19 @@ fn mp_in_tray(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>) -> b
     let wide = vec2<f32>(48.0 * uvPt.x, 0.0);
     if (!mp_solid_at(uv - wide, lo, hi) && !mp_solid_at(uv + wide, lo, hi)) { return false; }
     // Left to the end of the tray: bare page there, or (the conversation) the end of the page itself.
-    for (var i: i32 = 1; i < 32; i = i + 1) {
-        let at = uv - wide * f32(i);
+    // In a narrow window that strip is 12 pt wide, with an opaque card of the sidebar (go-usage's quota)
+    // right behind it: a longer step than the strip jumps over it on some columns, in vertical bars.
+    let left = wide / 6.0;
+    for (var i: i32 = 1; i < 192; i = i + 1) {
+        let at = uv - left * f32(i);
         if (at.x > lo.x && mp_solid_at(at, lo, hi)) { continue; }
-        // In a narrow window the bare strip is only 12 pt wide: look between the last two steps, and
-        // a little further, because this one may have met the tray's own edge.
+        // This step may have met the tray's own edge: look around it too.
         for (var j: i32 = -1; j < 6; j = j + 1) {
-            if (mp_bare_page(at + wide * (f32(j) / 6.0), lo, hi)) { return true; }
+            // Twice, 3 pt apart: one softened pixel of the chat's round corner passes for bare page too, and with a
+            // menu open below it the chat's top got a row of dots.
+            let p = at + wide * (f32(j) / 6.0);
+            let near = vec2<f32>(3.0 * uvPt.x, 0.0);
+            if (mp_bare_page(p, lo, hi) && (mp_bare_page(p - near, lo, hi) || mp_bare_page(p + near, lo, hi))) { return true; }
         }
         return false;
     }
@@ -550,9 +575,15 @@ fn mp_tray_fill(c: vec3<f32>) -> vec3<f32> {
 // BetterUI rings every video and picture with a narrow opaque matte of this exact colour (its
 // components.js MEDIA_MATTE). The wallpaper never shows through it, and a pixel whose row meets the
 // matte on both sides belongs to a picture too: a dark frame that looks like a tint or a drop shadow
-// stays opaque. The matte is 6 pt wide, so a 4 pt step cannot jump over it.
+// stays opaque. The matte is 6 pt wide, so a 4 pt step cannot jump over it. The softened edge of another
+// surface can pass through the very same colour (the search box on Home does), but only one pixel wide:
+// a matte also has its colour 2 pt further on, to one side or the other.
 fn mp_media_matte() -> vec3<f32> { return vec3<f32>(0.0745098, 0.0823529, 0.1058824); }
 fn mp_is_matte(c: vec3<f32>) -> bool { return mp_near(c, mp_media_matte()); }
+fn mp_matte_on(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, axisPt: vec2<f32>) -> bool {
+    return mp_is_matte(mp_over_deep(rune_sample_srgb(clamp(uv + axisPt * 2.0, lo, hi))))
+        || mp_is_matte(mp_over_deep(rune_sample_srgb(clamp(uv - axisPt * 2.0, lo, hi))));
+}
 fn mp_media_guard(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, axisPt: vec2<f32>) -> bool {
     var back = false;
     var ahead = false;
@@ -567,7 +598,7 @@ fn mp_media_guard(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, axisPt: vec2<f32>
             let at = uv - o;
             let s = rune_sample_srgb(clamp(at, lo, hi));
             let c = mp_over_deep(s);
-            if (mp_is_matte(c)) { back = true; }
+            if (mp_is_matte(c) && mp_matte_on(at, lo, hi, axisPt)) { back = true; }
             plainBack = select(0, plainBack + 1, s.a < 0.998 && mp_near(c, mp_base()));
             if (plainBack >= 8 || min(at.x, at.y) < 0.0) { return false; }
         }
@@ -575,7 +606,7 @@ fn mp_media_guard(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, axisPt: vec2<f32>
             let at = uv + o;
             let s = rune_sample_srgb(clamp(at, lo, hi));
             let c = mp_over_deep(s);
-            if (mp_is_matte(c)) { ahead = true; }
+            if (mp_is_matte(c) && mp_matte_on(at, lo, hi, axisPt)) { ahead = true; }
             plainAhead = select(0, plainAhead + 1, s.a < 0.998 && mp_near(c, mp_base()));
             if (plainAhead >= 8 || max(at.x, at.y) > 1.0) { return false; }
         }
@@ -697,8 +728,16 @@ fn mp_in_sidebar(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>, k
         } else if (bare > 2.0 && v.y + v.z > 0.5) {
             // The gap beside the sidebar runs the whole height of the window. The drop shadow of a
             // menu passes through the same colour, but only there.
-            let far = select(0.8, 0.2, uv.y > 0.5);
-            return mp_vote(mp_over_deep(rune_sample_srgb(vec2<f32>(gapX * uvPt.x, far))), keep).x > 0.5;
+            // Beside the chat's round corner this row's gap is wider than the gap up there, so its last probe may
+            // lie under the chat: look a little to the left too, or the card's lower edge comes out as a comb.
+            // A second height for when the terminal covers the first one. The gap left of the right panel is as bare,
+            // but what ends there is a narrow chat, not a card.
+            if (rune_param(7u) > 0.5 && gapX > 1.0 / uvPt.x - rune_param(7u) - 24.0) { return false; }
+            for (var j: i32 = 0; j < 8; j = j + 1) {
+                let far = select(select(0.8, 0.62, j > 3), select(0.2, 0.38, j > 3), uv.y > 0.5);
+                if (mp_vote(mp_over_deep(rune_sample_srgb(vec2<f32>((gapX - 3.0 * f32(j % 4)) * uvPt.x, far))), keep).x > 0.5) { return true; }
+            }
+            return false;
         }
     }
     return false;
@@ -757,7 +796,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
         // Off, another theme or the light scheme: the window exactly as the host drew it.
         return rune_sample(uv);
     }
-    if (keep > 0.999 && mp_is_matte(c0)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
+    if (keep > 0.999 && mp_is_matte(c0) && mp_matte_on(uv, lo, hi, vec2<f32>(u_rune.scale / u_rune.pixel_size.x, 0.0)) && mp_matte_on(uv, lo, hi, vec2<f32>(0.0, u_rune.scale / u_rune.pixel_size.y))) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     if (rune_param(48u) > 0.5 && mp_in_panel(uv, lo, hi, u_rune.scale / u_rune.pixel_size)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     let textOn = rune_param(47u) > 0.5;
     let textUser = vec3<f32>(rune_param(42u), rune_param(43u), rune_param(44u));
@@ -898,8 +937,13 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
         // Tints, plates and drop shadows are surface chrome only when an actual theme token is close:
         // a dark picture (a video frame, a photo) can match the same colours, but has no surface
         // around it. The wider ring still finds a shadow beside a small menu.
-        let surfaceNear = mp_count(v0) + n1 + n2 >= 1.0 || n3 >= 5.0;
-        let tint = surfaceNear && n2 + n3 >= 2.0 && ((mp_tint(c0, keep) > 0.5 && g0.flat_ >= 5.0 && g1.flat_ >= 3.0) || g1.tint >= 5.0 || n1 + n2 + g1.tint + rings[2].tint >= 9.0);
+        // The middle of the active tab is far from any bare token, but its own tint is all around it.
+        let tintAround = n3 >= 1.0 && g1.tint + rings[2].tint + rings[3].tint >= 12.0;
+        // The same for a tall hovered row or tinted card, whose middle has no token within 20 pt: one flat tint in every
+        // direction. A dark photo is never that even.
+        let tintFlat = mp_tint(c0, keep) > 0.5 && g0.flat_ + g1.flat_ + rings[2].flat_ + rings[3].flat_ >= 26.0;
+        let surfaceNear = mp_count(v0) + n1 + n2 >= 1.0 || n3 >= 5.0 || tintAround || tintFlat;
+        let tint = surfaceNear && (n2 + n3 >= 2.0 || tintFlat) && ((mp_tint(c0, keep) > 0.5 && g0.flat_ >= 5.0 && g1.flat_ >= 3.0) || g1.tint >= 5.0 || n1 + n2 + g1.tint + rings[2].tint >= 9.0);
         // A card filled with a hover / selected tint (Signal's plates: bg-base plus surface-hover)
         // is a surface all over, not only within 20 pt of a bare token pixel: a flat tinted
         // pixel, or text with tinted plate all around it. A photo never lifts every channel of a
@@ -949,7 +993,9 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     // Behind an open dialog the darkened tokens lie so close together that a shadow crosses them all.
     let far = v1 + rings[2].votes + rings[3].votes;
     let crossing = keep < 0.999 && center.w < 0.5 && (cCls == 0 || (cCls == 2 && far.z < 9.0));
-    if (side != 2 && !solid && (cCls < 0 || crossing || mp_near(c0, mp_deep())) && far.x < 7.0) {
+    // The chat's own edge also darkens the ground beside it: there three probes on one side are bare ground.
+    let atGap = keep > 0.999 && v1.x >= 3.0;
+    if (side != 2 && !solid && !atGap && (cCls < 0 || crossing || mp_near(c0, mp_deep())) && far.x < 7.0) {
         let onPage = mp_shadow_of(c0, mp_base()) < 0.999;
         let onCard = v0.z < 1.0 && g1.card + rings[2].card + rings[3].card >= 1.0 && mp_shadow_of(c0, mp_card_fill()) < 0.999;
         if (onPage || onCard) {
@@ -1032,7 +1078,8 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
             if (far < 0.0 && hit.x == 0.0) { hit.x = what; }
             if (far > 0.0 && hit.y == 0.0) { hit.y = what; }
         }
-        if (hit.x + hit.y > 1.5) { cls = 2; k = kl; }
+        // One side is enough when the other finds nothing within 40 pt: in a taller field only the middle sees both.
+        if (hit.x + hit.y > 0.5) { cls = 2; k = kl; }
     }
     // The queued messages follow the composer they stand on.
     if (tray && cls == 1 && side == 0 && !smoked) {
@@ -1085,7 +1132,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let keep = mp_keep;
     let raw = rune_sample_srgb(uv);
     let c0 = mp_over_deep(raw);
-    if (keep > 0.999 && mp_is_matte(c0)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
+    if (keep > 0.999 && mp_is_matte(c0) && mp_matte_on(uv, lo, hi, vec2<f32>(u_rune.scale / u_rune.pixel_size.x, 0.0)) && mp_matte_on(uv, lo, hi, vec2<f32>(0.0, u_rune.scale / u_rune.pixel_size.y))) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     if (rune_param(48u) > 0.5 && mp_in_panel(uv, lo, hi, u_rune.scale / u_rune.pixel_size)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     let inkA = mp_key_part(mp_flat(raw));
     let ink = mp_unpack(rune_param(60u));
@@ -1121,10 +1168,14 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
             let a = f32(i) * 0.78539816;
             let r = select(4.0, 10.0, i > 7);
             let s = rune_sample_srgb(clamp(uv + vec2<f32>(cos(a), sin(a)) * r * step, lo, hi));
-            if (s.a > 0.998 && mp_near(mp_over_deep(s), mp_base())) { pageNear = true; }
+            let p = mp_over_deep(s);
+            // A hovered message is that colour lifted.
+            if (s.a > 0.998 && (mp_near(p, mp_base()) || mp_lift(p, mp_base()))) { pageNear = true; }
         }
     }
-    if (pageNear && keep > 0.999 && raw.a > 0.998 && v.x + v.z < 0.5 && !smoked && rune_param(50u) < 0.5 && mp_in_tray(uv, lo, hi, u_rune.scale / u_rune.pixel_size)) {
+    // Nor is there one in the right panel (uniform 7), where a plugin's card may stand above another in the composer's colour.
+    let inSide = rune_param(7u) > 0.5 && (1.0 - uv.x) * u_rune.pixel_size.x / u_rune.scale < rune_param(7u) + 4.0;
+    if (pageNear && !inSide && keep > 0.999 && raw.a > 0.998 && v.x + v.z < 0.5 && !smoked && rune_param(50u) < 0.5 && mp_in_tray(uv, lo, hi, u_rune.scale / u_rune.pixel_size)) {
         k = rune_param(3u);
         cb = mp_tray_fill(c0);
     }

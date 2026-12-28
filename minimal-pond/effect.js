@@ -87,6 +87,7 @@ M.create = function (ctx, prefs, activeFn, onWallpaperChanged, wallCache, routeD
 		entering: false, // a new-session screen has just opened (see enter)
 		enteredAt: 0,
 		preview: false, // one of the plugin's menus, with its wallpaper preview, is showing
+		asking: false, // the session on screen waits for an answer (a question or a permission)
 		logoHere: false, // the new-session screen is showing: the only place with the logo
 		reduce: 0, // 0..1: how much the wallpaper fades while Settings or a dialog is open
 		texturePath: "", // workspace path or link of that texture
@@ -220,7 +221,7 @@ M.create = function (ctx, prefs, activeFn, onWallpaperChanged, wallCache, routeD
 		if (light !== null) {
 			light.art = state.art !== null;
 		}
-		return Shader.uniformValues(state.texture !== null ? prefs.Get() : barePrefs(light !== null), painting(), state.small !== null, state.side, state.reduce, state.logoHere, state.preview || (backdrop !== null && backdrop.preview()), state.animated, state.entering, state.page, light);
+		return Shader.uniformValues(state.texture !== null ? prefs.Get() : barePrefs(light !== null), painting(), state.small !== null, state.side, state.reduce, state.logoHere, state.preview || (backdrop !== null && backdrop.preview()), state.animated, state.entering, state.page, light, state.asking);
 	}
 
 	function syncUniforms() {
@@ -438,6 +439,14 @@ M.create = function (ctx, prefs, activeFn, onWallpaperChanged, wallCache, routeD
 		const v = value === true;
 		if (v !== state.page) {
 			state.page = v;
+			syncUniforms();
+		}
+	}
+
+	function setAsking(value) {
+		const v = value === true;
+		if (v !== state.asking) {
+			state.asking = v;
 			syncUniforms();
 		}
 	}
@@ -1114,6 +1123,7 @@ M.create = function (ctx, prefs, activeFn, onWallpaperChanged, wallCache, routeD
 		setPreview: setPreview,
 		setAnimated: setAnimated,
 		setPage: setPage,
+		setAsking: setAsking,
 		enter: enter,
 		drawing: drawing,
 		dispose: dispose,
