@@ -41,9 +41,10 @@ M.DEFAULTS = Object.assign(
 	// open, 0-100 (0 = no change, 100 = solid). light: how strong the light
 	// Signal hands over (aurora, lava, ink clouds) is over the wallpaper, 0-100. Not part of the presets.
 	// pages: wallpaper seen through web pages open in the right panel, 0-100 (0 = solid).
+	// adapt: how much the composer's glass evens out bright and dark photos behind it, 0-100 (0 = as up to 0.3.5).
 	// wallUrl: https image link used as the default wallpaper when no file is picked.
 	// projectWalls: { <project directory>: { path, name, bytes, url } } overrides per project.
-	{ on: true, titlebar: true, wallPath: "", wallName: "", wallBytes: 0, wallUrl: "", projectWalls: {}, dim: 30, reduceSettings: 50, reduceDialogs: 50, light: 60, pages: 0 },
+	{ on: true, titlebar: true, wallPath: "", wallName: "", wallBytes: 0, wallUrl: "", projectWalls: {}, dim: 30, reduceSettings: 50, reduceDialogs: 50, light: 60, pages: 0, adapt: 60 },
 	// Logo recolour and the text above it on the new-session screen. Not part of the presets.
 	{
 		logoOn: false,
@@ -193,7 +194,7 @@ function resolve(value) {
 	out.wallBytes = Math.max(0, toNumber(out.wallBytes) ?? 0);
 	out.wallUrl = httpsUrl(out.wallUrl);
 	out.projectWalls = cleanProjectWalls(value !== null && typeof value === "object" ? value.projectWalls : undefined);
-	for (const key of ["sidebar", "chat", "side", "composer", "dim", "reduceSettings", "reduceDialogs", "light", "pages"]) {
+	for (const key of ["sidebar", "chat", "side", "composer", "dim", "reduceSettings", "reduceDialogs", "light", "pages", "adapt"]) {
 		out[key] = clamp(toNumber(out[key]) ?? M.DEFAULTS[key], 0, M.SECTION_LIMIT);
 	}
 	out.frost = frostOf(value);

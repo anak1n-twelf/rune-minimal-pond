@@ -49,6 +49,8 @@ It works on its own. Signal is optional and neither plugin needs the other.
   - **Web pages** — wallpaper seen through web pages open in the right panel. 0 (default) keeps
     them solid, as their site draws them.
   - **Composer** — the message box and its own popups, in dark mode.
+  - **Adaptive glass** — evens out the photo behind the message box: calmer over bright areas so text
+    reads well, clearer over dark ones. 0 turns it off.
 - **Frosted** (0-100): how frosted the glass is. It blurs the photo and adds a satin finish (a milky
   veil, fine grain and a thin light rim). 0 is clear glass.
 - **Dim** (0-100): darkens the wallpaper under the panels only, not in the gaps.

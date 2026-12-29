@@ -57,6 +57,8 @@
   "slider.pages.description": "Wallpaper seen through web pages open in the right panel. At 0 they stay solid, as their site draws them.",
   "slider.composer.title": "Composer",
   "slider.composer.description": "Wallpaper seen through the message box.",
+  "slider.adapt.title": "Adaptive glass",
+  "slider.adapt.description": "Evens out the photo behind the message box: calmer over bright areas so text reads well, clearer over dark ones.",
   "slider.frost.title": "Frosted",
   "slider.frost.description": "How frosted the glass looks: it softens the photo and gives it a satin finish. At 0 the glass is clear.",
   "section.zones": "Wallpaper by area",

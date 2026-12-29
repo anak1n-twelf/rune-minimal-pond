@@ -1,6 +1,6 @@
 {
   "name": "rune-minimal-pond",
-  "version": "0.3.5",
+  "version": "0.4.0",
   "description": "Photo wallpaper behind the OpenCode Rune window with frosted-glass panels: a window WGSL shader plus the Minimal Pond dark theme, a quick popover and settings.",
   "license": "MIT",
   "repository": {

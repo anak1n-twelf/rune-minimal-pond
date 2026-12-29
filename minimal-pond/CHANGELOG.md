@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 - 2026-12-28
+
+- **The composer's glass adapts to the photo behind it.** Over a bright area it lets less through, so the text you
+  type stays readable; over a dark one it lets more through, so it still looks like glass. The new **Adaptive glass**
+  slider (0-100, 60 to start with) sets how much; 0 is the look of 0.3.5. Queued messages and the composer's popups follow it.
+- **No more specks along the top of the composer:** single pixels of its own shadow took the composer's glass.
+- **Tables are one piece:** their header and frame took the composer's glass, as a light band. So did messages still to be sent. A table going under the
+  chat's top edge no longer has a black line across it.
+- **Menus and popovers over a message:** their soft shadow came out with a ragged dark edge, thin lines crossed the message, and the popover itself could take the chat's glass.
+- **Menus look right from the first second:** while the full shader was still compiling, the search box, the chosen row and the pressed button of the model picker showed the photo at the chat's strength.
+- **The right panel keeps its glass beside a menu:** a menu reaching over the gap between the chat and the panel gave the panel the chat's strength at that height, in a band.
+
 ## 0.3.5 - 2026-12-27
 
 - **No more bars on queued messages.** In a narrow window, with a card at the foot of the sidebar (go-usage's quota), the tray above the composer came out in vertical bars: the search for its edge took steps longer than the strip beside it.

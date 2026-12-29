@@ -544,6 +544,7 @@ function create(ctx, prefs, changed, actions, options) {
 					row("mp-side", "side", slider(view, "side", 0, Prefs.SECTION_LIMIT)),
 					row("mp-pages", "pages", slider(view, "pages", 0, Prefs.SECTION_LIMIT)),
 					row("mp-composer", "composer", slider(view, "composer", 0, Prefs.SECTION_LIMIT)),
+					row("mp-adapt", "adapt", slider(view, "adapt", 0, Prefs.SECTION_LIMIT)),
 				],
 			},
 			// The light does nothing without Signal. The search still finds it.
@@ -795,6 +796,7 @@ function create(ctx, prefs, changed, actions, options) {
 			["mp-side", "slider.side.title"],
 			["mp-pages", "slider.pages.title"],
 			["mp-composer", "slider.composer.title"],
+			["mp-adapt", "slider.adapt.title"],
 			["mp-light", "slider.light.title"],
 			["mp-reduce-settings", "reduce.settings.title"],
 			["mp-reduce-dialogs", "reduce.dialogs.title"],

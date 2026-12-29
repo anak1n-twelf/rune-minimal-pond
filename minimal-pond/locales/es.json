@@ -57,6 +57,8 @@
   "slider.pages.description": "Fondo visible a través de las páginas web abiertas en el panel derecho. En 0 se ven sólidas, tal como las dibuja su sitio.",
   "slider.composer.title": "Mensaje",
   "slider.composer.description": "Fondo visible en el cuadro de mensaje.",
+  "slider.adapt.title": "Adaptable",
+  "slider.adapt.description": "Equilibra la foto detrás del cuadro de mensaje: más calmada en zonas claras para leer bien, más visible en las oscuras.",
   "slider.frost.title": "Esmerilado",
   "slider.frost.description": "Lo esmerilado que se ve el cristal: difumina la foto y le da un acabado satinado. En 0, cristal transparente.",
   "section.zones": "Fondo visible por zona",

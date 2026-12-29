@@ -66,7 +66,7 @@ ok(missingKeys.length === 0, "every literal i18n key exists in en and es", missi
 const families = {
 	preset: Prefs.PRESET_IDS,
 	status: ["active", "off", "pending", "failed", "unsupported", "theme", "light", "noWallpaper", "waiting"],
-	sliders: ["sidebar", "chat", "side", "composer", "frost", "dim"],
+	sliders: ["sidebar", "chat", "side", "composer", "adapt", "frost", "dim"],
 };
 for (const id of families.preset) ok("preset." + id in en && "preset." + id in es, "preset locale " + id);
 for (const id of families.status) ok("status." + id in en && "status." + id in es, "status locale " + id);
@@ -280,9 +280,30 @@ ok(parens === 0, "WGSL parentheses balanced");
 	ok([Built.full, Built.quick].every((x) => x.includes("rune_param(62u)") && x.includes("select(10.0, 5.0, asking)")), "both shaders search a question's card in short steps");
 	// Every search steps shorter than what it looks for, and one softened pixel never decides: else stripes, combs and dots.
 	ok([Built.full, Built.quick].every((y) => y.includes("let left = wide / 6.0;") && !y.includes("select(wide, wide / 6.0")), "the tray search cannot jump over the 12 pt strip beside it");
-	ok([Built.full, Built.quick].every((y) => (y.match(/mp_is_matte\(c\) && mp_matte_on\(/g) || []).length === 2 && y.includes("mp_is_matte(c0) && mp_matte_on(")), "a one-pixel edge in the matte's colour is no picture frame");
+	ok([Built.full, Built.quick].every((y) => (y.match(/mp_is_matte\(c\) && mp_matte_on\(/g) || []).length === 1 && y.includes("mp_is_matte(c0) && mp_matte_on(")), "a one-pixel edge in the matte's colour is no picture frame");
 	ok(Built.full.includes("(mp_bare_page(p - near, lo, hi) || mp_bare_page(p + near, lo, hi))"), "bare page beside the tray is seen at two points");
+	ok(Built.full.includes("if (cls == 2 && side == 0 && !solid && keep > 0.999 && mp_same(c0, mp_base(), 0.009)"), "a page pixel rounded a step off under a faint shadow is never composer");
+	ok([Built.full, Built.quick].every((y) => (y.match(/mp_in_table\(/g) || []).length === 2) && Built.full.includes("cls == 1 && !table && !onMessage && side != 2"), "both shaders give a table's frame and header the chat's glass");
+	// A menu lying on a message: its shadow passes through the composer's colour, and the message ends below like a table.
+	ok(Built.full.includes("if (onMessage) { cls = 1; lit = 1.0; solid = false; }"), "the shadow of a menu on a message keeps the message's glass");
+	ok([Built.full, Built.quick].every((y) => y.includes("if (message) { return false; }")), "a menu on a message is no table");
+	ok(Built.full.includes("mp_texel(uv + vec2<f32>(0.0, far * uvPt.y), lo, hi)"), "the search around a field reads whole pixels, never a blend of two surfaces");
+	ok([Built.full, Built.quick].every((y) => y.includes("mp_matte_on(at, lo, hi, both) && mp_matte_on(at, lo, hi, both * 0.5)")), "one row in the matte's colour is no picture frame");
+	ok([Built.full, Built.quick].every((y) => (y.match(/mp_in_field\(/g) || []).length === 2), "both shaders give a menu's fields and pressed buttons the menu's glass");
+	ok(Built.full.includes("{ return 3; }") && Built.full.includes("side == 1 || (side == 3 && cls != 2)"), "the right panel keeps its strength beside a menu that covers its gap, and the menu its own");
 	ok(Built.quick.includes("pageNear && !inSide"), "the stand-in shader sees no tray in the right panel");
+	// The composer's glass adapts to the photo (mp_adapt, mirrored here on a grey of luminance l).
+	const adapt = (l, k, a) => {
+		const t = Math.min(Math.max(l / 0.32, 0), 1);
+		const lift = 1 + a * (1 - t * t * (3 - 2 * t));
+		return l * lift * k * (1 + a * (Math.pow(1 + Math.pow((l * lift * k) / 0.16, 4), -0.25) - 1));
+	};
+	const curve = (k, a) => Array.from({ length: 201 }, (_, i) => adapt(i / 200, k, a));
+	ok([0.1, 0.45, 0.75, 1].every((k) => curve(k, 0).every((v, i) => Math.abs(v - (k * i) / 200) < 1e-9)), "Composer adapts at 0 changes nothing");
+	ok([0.1, 0.45, 0.75, 1].every((k) => [0.3, 0.6, 1].every((a) => curve(k, a).every((v, i, all) => i === 0 || v >= all[i - 1] - 1e-9))), "a brighter photo never comes out darker");
+	ok([0.1, 0.45, 0.75, 1].every((k) => curve(k, 1).every((v) => v <= 0.1601)) && adapt(0.05, 0.45, 1) > 0.05 * 0.45 * 1.8, "bright photos level off and dark ones come through more");
+	ok(Shader.uniformValues(Prefs.resolve({}), true)[63] === 0.6 && Shader.uniformValues(Prefs.resolve({ adapt: 0 }), true)[63] === 0, "uniform 63 is the amount");
+	ok([Built.full, Built.quick].every((y) => (y.match(/mp_adapt\(/g) || []).length === 2 && y.includes("wp * (lift * k * mix(1.0, pow(1.0 + pow(lum / 0.16, 4.0), -0.25), a))")), "both shaders adapt the composer with the same curve");
 	ok(Built.full.length < 60000, "room left for Signal's light (" + Built.full.length + ")");
 }
 {
@@ -468,7 +489,7 @@ ok([...paramRefs].every((n) => n >= 0 && n <= 63), "WGSL rune_param indices with
 	}
 }
 if (hasSignal) {
-	ok([...paramRefs].sort((a, b) => a - b).join(",") === "0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62", "WGSL reads exactly the documented uniform floats", [...paramRefs].sort((a, b) => a - b).join(","));
+	ok([...paramRefs].sort((a, b) => a - b).join(",") === "0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63", "WGSL reads exactly the documented uniform floats", [...paramRefs].sort((a, b) => a - b).join(","));
 }
 ok(effectSrc.includes('"window"') && effectSrc.includes("SetWindowShader") && effectSrc.includes("SetUniforms") && effectSrc.includes("Uniforms(") && effectSrc.includes("Shaders") && effectSrc.includes("Status("), "effect installs the window target, live uniforms and status");
 ok(effectSrc.includes("clock: false"), "shader clock left off so a static window stays idle");
@@ -749,7 +770,7 @@ ok(Prefs.activeLogoStyle(Prefs.DEFAULTS) === "original", "defaults read as the o
 		};
 		const withSignal = make(photo, "");
 		const alone = make(photo, "", { signal: false });
-		const areas = "sidebar,chat,side,pages,composer";
+		const areas = "sidebar,chat,side,pages,composer,adapt";
 		ok(tab(withSignal, "wallpaper") === "frost,dim", "wallpaper tab: one blur and one dim", tab(withSignal, "wallpaper"));
 		ok(tab(alone, "wallpaper") === "frost,dim", "wallpaper tab without Signal", tab(alone, "wallpaper"));
 		ok(tab(withSignal, "glass") === areas + ",light" && tab(alone, "glass") === areas, "glass tab has every area, and the light only with Signal", tab(alone, "glass"));
