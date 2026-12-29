@@ -230,6 +230,25 @@ ok(code.includes("rune_sample_srgb(") && code.includes("rune_tex0_srgb(") && cod
 ok(!code.includes("textureSample") && !code.includes("textureLoad") && !code.includes("t_src") && !code.includes("t_tex0 "), "WGSL does not touch raw textures or samplers");
 ok(!code.includes("loop {") && !code.includes("while "), "WGSL has no unbounded loops");
 ok(!/\bepsilon\b/.test(code), "WGSL avoids reserved names");
+// The words WGSL keeps for itself (its specification, "Reserved Words"): one of them as a name and nothing compiles.
+const RESERVED = new Set(("NULL Self abstract active alignas alignof as asm asm_fragment async attribute auto await become cast " +
+	"catch class co_await co_return co_yield coherent column_major common compile compile_fragment " +
+	"concept const_cast consteval constexpr constinit crate debugger decltype delete demote " +
+	"demote_to_helper do dynamic_cast enum explicit export extends extern external fallthrough filter " +
+	"final finally friend from fxgroup get goto groupshared highp impl implements import inline " +
+	"instanceof interface layout lowp macro macro_rules match mediump meta mod module move mut mutable " +
+	"namespace new nil noexcept noinline nointerpolation non_coherent noncoherent noperspective null " +
+	"nullptr of operator package packoffset pass patch pixelfragment precise precision premerge priv " +
+	"protected pub public readonly ref regardless register reinterpret_cast require resource restrict " +
+	"self set shared sizeof smooth snorm static static_assert static_cast std subroutine super target " +
+	"template this thread_local throw trait try type typedef typeid typename typeof union unless unorm " +
+	"unsafe unsized use using varying virtual volatile wgsl where with writeonly " +
+	"yield").split(" "));
+const reservedIn = (src) => [...new Set([...stripComments(src).matchAll(/\b(?:let|var(?:<[^>]*>)?|const|fn|struct|override|alias)\s+(\w+)|\b(\w+)\s*:(?!:)/g)].map((m) => m[1] || m[2]))].filter((name) => RESERVED.has(name));
+ok(reservedIn("fn f(a: f32) { var from = a; }").join() === "from" && reservedIn("fn f(of: f32) {}").join() === "of", "the reserved-word check finds them");
+for (const [name, src] of [["full", Built.full], ["quick", Built.quick]]) {
+	ok(reservedIn(src).length === 0, "no reserved WGSL word is a name in the " + name + " shader", reservedIn(src).join());
+}
 let depth = 0;
 let balanced = true;
 for (const ch of code) {

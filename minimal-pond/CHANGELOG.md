@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 - 2026-12-29
+
+- **The wallpaper is back.** 0.4.0 painted nothing: its shader used a word that WGSL reserves, so it did not compile (`window shader failed` in the plugin's log).
+
 ## 0.4.0 - 2026-12-28
 
 - **The composer's glass adapts to the photo behind it.** Over a bright area it lets less through, so the text you

@@ -635,7 +635,7 @@ fn mp_texel(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>) -> vec2<f32> {
 // a menu's shadow passes through the page's colour, in lines along the menu.
 fn mp_in_table(c0: vec3<f32>, uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>) -> bool {
     if (c0.g < mp_base().g + 0.0075) { return false; }
-    var from = uv;
+    var start = uv;
     var message = false;
     for (var i: i32 = 0; i < 164; i = i + 1) {
         if (i < 4) {
@@ -646,11 +646,11 @@ fn mp_in_table(c0: vec3<f32>, uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt:
             let back = mp_near(mp_over_deep(rune_sample_srgb(clamp(uv - o, lo, hi))), mp_base());
             if (ahead && back) { return true; }
             // At either end of the header the frame runs on below: look 9 pt further in, where the rows are.
-            if (i == 0 && ahead != back) { from.x += select(9.0, -9.0, ahead) * uvPt.x; }
+            if (i == 0 && ahead != back) { start.x += select(9.0, -9.0, ahead) * uvPt.x; }
             continue;
         }
         // Down to the page's colour, in steps that cannot miss the 6 pt between two messages.
-        let at = from + vec2<f32>(0.0, f32(i - 3) * 1.5 * uvPt.y);
+        let at = start + vec2<f32>(0.0, f32(i - 3) * 1.5 * uvPt.y);
         if (at.y > hi.y) { return false; }
         let p = mp_over_deep(rune_sample_srgb(mp_texel(at, lo, hi)));
         if (p.g < mp_base().g * 0.8) { return false; }
