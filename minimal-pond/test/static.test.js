@@ -249,6 +249,13 @@ ok(reservedIn("fn f(a: f32) { var from = a; }").join() === "from" && reservedIn(
 for (const [name, src] of [["full", Built.full], ["quick", Built.quick]]) {
 	ok(reservedIn(src).length === 0, "no reserved WGSL word is a name in the " + name + " shader", reservedIn(src).join());
 }
+for (const [name, src] of [["full", Built.full], ["quick", Built.quick]]) {
+	// The image viewer is told by its zoom bar; with it open the picture goes out untouched, before any glass.
+	const main = stripComments(src.slice(src.indexOf("fn fs_main")));
+	const out = main.indexOf("if (viewer > 0.99) {");
+	ok(src.includes("fn mp_viewer(") && main.includes("let viewer = mp_viewer("), "the " + name + " shader looks for the image viewer");
+	ok(out > 0 && out < main.indexOf("mp_wall("), "a picture in the viewer never gets the wallpaper in the " + name + " shader");
+}
 let depth = 0;
 let balanced = true;
 for (const ch of code) {

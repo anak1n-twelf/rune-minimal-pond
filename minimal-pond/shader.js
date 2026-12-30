@@ -688,6 +688,28 @@ fn mp_in_field(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>, sha
     return hit.x + hit.y > 1.5;
 }
 
+// OpenCode's image viewer is open, 0..1 while it fades in: a picture has no colours of its own to be told by, and its dark
+// parts passed for surfaces in the dialog's shade. What only the viewer has is its zoom bar: 174 x 32 pt in the composer's
+// colour, centred, 12 pt above the window's foot, with nothing of the picture around it. Its rows above and below
+// the buttons are plain. The wallpaper goes out with it, so the picture is shown exactly as it is.
+fn mp_viewer(lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>, keep: f32) -> f32 {
+    if (keep > 0.999) { return 0.0; }
+    var least = 1.0;
+    var most = 0.0;
+    var around = 0.0;
+    for (var i: i32 = 0; i < 10; i = i + 1) {
+        var o = vec2<f32>(60.0 * f32(i % 3 - 1), select(16.0, 40.0, i < 3));
+        if (i == 6) { o = vec2<f32>(-98.0, 28.0); }
+        if (i == 7) { o = vec2<f32>(98.0, 28.0); }
+        if (i == 8) { o = vec2<f32>(0.0, 47.0); }
+        if (i == 9) { o = vec2<f32>(0.0, 7.0); }
+        let g = mp_over_deep(rune_sample_srgb(mp_texel(vec2<f32>(0.5 + o.x * uvPt.x, 1.0 - o.y * uvPt.y), lo, hi))).g;
+        if (i < 6) { least = min(least, g); most = max(most, g); } else { around = max(around, g); }
+    }
+    if (most - least > 0.006 || most > mp_layer1().g + 0.004) { return 0.0; }
+    return smoothstep(0.3, 0.7, (least - around) / max(mp_layer1().g - around, 0.001));
+}
+
 // QUICK-END (the stand-in shader uses everything above this line)
 // Layer 02 in a shadow (a message or a card under a menu), 1.5 steps darker at least.
 fn mp_shaded2(c: vec3<f32>) -> bool {
@@ -906,10 +928,12 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let dots = mp_key_part(mp_flat(raw));
     let c0 = mp_over_deep(raw);
     let enabled = rune_param(0u);
-    let kd = rune_param(1u);
-    let kb = rune_param(2u);
-    let kl = rune_param(3u);
-    let ks = rune_param(11u);
+    let viewer = mp_viewer(lo, hi, u_rune.scale / u_rune.pixel_size, keep);
+    let shut = 1.0 - viewer;
+    let kd = rune_param(1u) * shut;
+    let kb = rune_param(2u) * shut;
+    let kl = rune_param(3u) * shut;
+    let ks = rune_param(11u) * shut;
     if (enabled < 0.5) {
         // Off, another theme or the light scheme: the window exactly as the host drew it.
         return rune_sample(uv);
@@ -919,6 +943,12 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let textOn = rune_param(47u) > 0.5;
     let textUser = vec3<f32>(rune_param(42u), rune_param(43u), rune_param(44u));
     let textA = select(0.0, mp_text_cov(c0), textOn);
+    if (viewer > 0.99) {
+        // Only what lies in the shade behind the viewer still takes its own colour from the key colours.
+        var shown = mp_flat(raw);
+        if (dots > 0.0 && dots < keep + 0.02) { shown = mix(c0, mp_unpack(rune_param(60u)), dots * keep); }
+        return rune_from_srgb(vec4<f32>(shown, 1.0));
+    }
     if (kd + kb + kl + ks <= 0.0001 && rune_param(54u) < 0.5) {
         if (textA > 0.0) {
             let base0 = mp_base();
@@ -1212,7 +1242,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     // A lit dialog over the scrim follows the chat, also in front of the right panel.
     // So does a menu that covers the panel's gap keep the composer's glass from one side to the other.
     if (cls != 0 && (side == 1 || (side == 3 && cls != 2)) && (keep > 0.999 || lit < 0.5)) { k = ks; }
-    if (side == 2) { k = clamp(rune_param(53u), 0.0, 1.0); }
+    if (side == 2) { k = clamp(rune_param(53u), 0.0, 1.0) * shut; }
     // Signal's light: the page and what floats on it, faintly in the composer, never the side panel.
     var glow = 0.0;
     if (rune_param(54u) > 0.5 && (side == 0 || (side == 3 && cls == 2))) { glow = select(select(0.0, 1.0, cls == 1), 0.35, cls == 2); }
@@ -1223,6 +1253,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     // The wallpaper darkens with everything else behind an open dialog.
     if (lit < 0.5) { k = k * keep; glow = glow * keep; } else if (keep < 0.999) { glow = glow * 0.3; }
     if (smoked) { k = k * 0.3 * smokeW; glow = 0.0; }
+    glow = glow * shut;
     if (isLogo) { k = k * clamp(rune_param(41u), 0.0, 1.0); }
     if (isText) { k = k * clamp(rune_param(46u), 0.0, 1.0); }
     let one = vec3<f32>(1.0, 1.0, 1.0);
@@ -1261,6 +1292,12 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     if (rune_param(48u) > 0.5 && mp_in_panel(uv, lo, hi, u_rune.scale / u_rune.pixel_size)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     let inkA = mp_key_part(mp_flat(raw));
     let ink = mp_unpack(rune_param(60u));
+    let viewer = mp_viewer(lo, hi, u_rune.scale / u_rune.pixel_size, keep);
+    let shut = 1.0 - viewer;
+    if (viewer > 0.99) {
+        if (inkA > 0.0 && inkA < keep + 0.02) { return rune_from_srgb(vec4<f32>(mix(c0, ink, inkA * keep), 1.0)); }
+        return rune_from_srgb(vec4<f32>(mp_flat(raw), 1.0));
+    }
     var v = mp_vote(c0, keep);
     if (v.z > 0.5 && keep > 0.999 && mp_in_table(c0, uv, lo, hi, u_rune.scale / u_rune.pixel_size)) { v = vec4<f32>(0.0, 1.0, 0.0, 1.0); }
     let soft = c0 - mp_base();
@@ -1342,6 +1379,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
             k = rune_param(2u) * clamp(rune_param(41u), 0.0, 1.0) * select(1.0, keep, keep < 0.999);
         }
     }
+    k = k * shut;
     if (k <= 0.0001) { return rune_from_srgb(vec4<f32>(mix(cb, ink, inkA), 1.0)); }
     var wp = mp_wall(uv, lo, hi);
     var frost = 0.0;
@@ -1376,8 +1414,8 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     if (v.x > 0.5) { back = mp_calm(back); }
     if (rune_param(54u) > 0.5 && v.x < 0.5 && v.z < 0.5) {
         let light = mp_light(uv);
-        back = back * (1.0 - mp_cover);
-        back = back + (one - min(back, one)) * light;
+        back = back * (1.0 - mp_cover * shut);
+        back = back + (one - min(back, one)) * light * shut;
     }
     return rune_from_srgb(vec4<f32>(mix(clamp(cb + (one - cb) * back, vec3<f32>(0.0, 0.0, 0.0), one), ink, inkA), 1.0));
 }

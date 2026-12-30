@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2 - 2026-12-29
+
+- **Pictures you open are solid.** In the image viewer the wallpaper showed through the dark parts of the picture. It now shows the picture exactly as it is, at any zoom, also while the full shader is still compiling.
+
 ## 0.4.1 - 2026-12-29
 
 - **The wallpaper is back.** 0.4.0 painted nothing: its shader used a word that WGSL reserves, so it did not compile (`window shader failed` in the plugin's log).
