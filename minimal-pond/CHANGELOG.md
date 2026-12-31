@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.4 - 2026-12-30
+
+- **Marked cards in the sidebar are one piece of glass.** On a tall card, such as a chosen bot in Bots, the middle came out
+  as a box of another shade, with dark specks and columns around the picture. The same behind an open dialog.
+- **Faces in the sidebar keep their own colours.** The wallpaper came through their rims in patches, such as ears in two tones.
+
+## 0.4.3 - 2026-12-30
+
+- **A panel at full screen is clean.** OpenCode floats the composer and its menus over it on a frosted glass of its own,
+  and the wallpaper came through them, their shadows and small letters in ragged patches. There the shader no longer picks
+  surfaces by their colours: the wallpaper lies evenly over the whole panel, with the strength of the right panel's slider.
+- **The Composer and Adaptive glass sliders work over a full-screen panel too.** The composer keeps its own strength there,
+  and its shadow no longer leaves dots on the window's lower edge.
+- **Fewer dots around the pills over the composer.** Their shadow was taken for a field of the composer, and the pill for a
+  message still to be sent, one pixel yes and the next no.
+- **Pictures stay whole.** The wallpaper came through the dark parts of the pictures in Nyx Media's gallery. Any plugin can
+  now mark its pictures with the shader this one hands out (`minimal-pond.pictures`), and the shader leaves them alone.
+- **No black band while a panel opens to full screen.** OpenCode leaves a strip unpainted as the panel slides in; the
+  wallpaper now fills it.
+- **An icon of its own**, a drop on the water. It shared the picture icon with Nyx Media.
+
 ## 0.4.2 - 2026-12-29
 
 - **Pictures you open are solid.** In the image viewer the wallpaper showed through the dark parts of the picture. It now shows the picture exactly as it is, at any zoom, also while the full shader is still compiling.

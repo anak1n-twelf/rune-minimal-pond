@@ -88,14 +88,13 @@ for (const id of families.sliders) ok(uiSrc.includes('slider(view, "' + id + '"'
 ok(effectSrc.includes("Shaders") || effectSrc.includes('GetService("Shaders")'), "effect uses the Shaders service");
 ok(!/GetService\("(Process|Http|Secrets|Server|Browser)"\)/.test(sourceText + effectSrc), "no privileged services requested");
 
-// Official icon names only (OpenCode/Rune theme + host extras).
-const officialIcons = new Set(["photo", "close", "trash", "link", "settings-gear"]);
+// Official icon names only (OpenCode/Rune theme + host extras), and the plugin's own drop.
+const officialIcons = new Set(["pond", "photo", "close", "trash", "link", "settings-gear"]);
 const usedIcons = new Set();
 for (const m of sourceText.matchAll(/\bicon: "([a-z0-9-]+)"/g)) usedIcons.add(m[1]);
 for (const m of sourceText.matchAll(/ui\.icon\("([a-z0-9-]+)"/g)) usedIcons.add(m[1]);
 for (const name of usedIcons) ok(officialIcons.has(name), "official icon " + name);
-const iconCopyDir = fs.existsSync(path.join(ROOT, "icons"));
-ok(!iconCopyDir, "plugin ships no copied icons/ folder");
+ok(fs.readdirSync(path.join(ROOT, "icons")).join() === "pond.svg", "the plugin ships its own icon and no copied ones");
 
 // ---------------------------------------------------------------------------------------
 // Preferences and presets
@@ -317,6 +316,7 @@ ok(parens === 0, "WGSL parentheses balanced");
 	ok([Built.full, Built.quick].every((y) => y.includes("mp_matte_on(at, lo, hi, both) && mp_matte_on(at, lo, hi, both * 0.5)")), "one row in the matte's colour is no picture frame");
 	ok([Built.full, Built.quick].every((y) => (y.match(/mp_in_field\(/g) || []).length === 2), "both shaders give a menu's fields and pressed buttons the menu's glass");
 	ok(Built.full.includes("{ return 3; }") && Built.full.includes("side == 1 || (side == 3 && cls != 2)"), "the right panel keeps its strength beside a menu that covers its gap, and the menu its own");
+	ok([Built.full, Built.quick].every((y) => (y.match(/mp_open\(/g) || []).length === 2 && y.lastIndexOf("mp_stamped(") < y.lastIndexOf("mp_open(")), "over a full-screen panel both shaders lay the wallpaper evenly, pictures apart");
 	ok(Built.quick.includes("pageNear && !inSide"), "the stand-in shader sees no tray in the right panel");
 	// The composer's glass adapts to the photo (mp_adapt, mirrored here on a grey of luminance l).
 	const adapt = (l, k, a) => {
@@ -329,7 +329,11 @@ ok(parens === 0, "WGSL parentheses balanced");
 	ok([0.1, 0.45, 0.75, 1].every((k) => [0.3, 0.6, 1].every((a) => curve(k, a).every((v, i, all) => i === 0 || v >= all[i - 1] - 1e-9))), "a brighter photo never comes out darker");
 	ok([0.1, 0.45, 0.75, 1].every((k) => curve(k, 1).every((v) => v <= 0.1601)) && adapt(0.05, 0.45, 1) > 0.05 * 0.45 * 1.8, "bright photos level off and dark ones come through more");
 	ok(Shader.uniformValues(Prefs.resolve({}), true)[63] === 0.6 && Shader.uniformValues(Prefs.resolve({ adapt: 0 }), true)[63] === 0, "uniform 63 is the amount");
-	ok([Built.full, Built.quick].every((y) => (y.match(/mp_adapt\(/g) || []).length === 2 && y.includes("wp * (lift * k * mix(1.0, pow(1.0 + pow(lum / 0.16, 4.0), -0.25), a))")), "both shaders adapt the composer with the same curve");
+	const dockOf = (asking, dock) => Shader.uniformValues(Prefs.resolve({}), true, false, 900, 0, false, false, false, false, false, null, asking, dock)[62];
+	ok(dockOf(false, 110.5) === -110.5 && dockOf(true, 110.5) === 1 && Math.abs(dockOf(false)) === 0, "uniform 62 holds the composer's height while nothing waits for an answer");
+	ok([Built.full, Built.quick].every((y) => y.includes("mix(rune_param(11u), rune_param(3u), mp_dock(uv * size, size))")), "over a full-screen panel the composer keeps its own strength");
+	ok([Built.full, Built.quick].every((y) => (y.match(/mp_adapt\(/g) || []).length === 3 && /mp_adapt\(wp, k, rune_param\(63u\) \* mp_dock\(/.test(y) && y.includes("wp * (lift * k * mix(1.0, pow(1.0 + pow(lum / 0.16, 4.0), -0.25), a))")), "both shaders adapt the composer with the same curve");
+	ok([Built.full, Built.quick].every((y) => (y.match(/mp_stamped\(/g) || []).length === 2) && Shader.STAMP.includes("at.x + 2 * at.y") && Built.quick.includes("own.b + d.x + 2 * d.y") && fs.readFileSync(path.join(ROOT, "init.js"), "utf8").includes('"minimal-pond.pictures"'), "both shaders leave alone what carries the mark, and the plugin hands it out");
 	ok(Built.full.length < 60000, "room left for Signal's light (" + Built.full.length + ")");
 }
 {
@@ -353,7 +357,7 @@ ok([...paramRefs].every((n) => n >= 0 && n <= 63), "WGSL rune_param indices with
 {
 	const at = (prefs) => Shader.uniformValues(prefs, true, true, 0, 0)[49];
 	ok(at(Prefs.resolve({})) === 24 && at(Prefs.resolve({ cards: 80 })) === 24 && !("cards" in Prefs.resolve({ cards: 80 })), "card blur is fixed, and the old setting is dropped");
-	ok(Shader.build("").quick.length < Shader.build("").full.length * 0.7 && (Built.quick.match(/fn fs_main/g) || []).length === 1 && !/mp_in_side|mp_text_cov\(c0/.test(Built.quick), "start-up shader is small and has one entry point");
+	ok(Shader.build("").quick.length < Shader.build("").full.length * 0.75 && (Built.quick.match(/fn fs_main/g) || []).length === 1 && !/mp_in_side|mp_text_cov\(c0/.test(Built.quick), "start-up shader is small and has one entry point");
 	if (hasSignal) {
 		ok(/mp_near\(c0, mp_card_fill\(\)\)/.test(Built.quick) && /mp_light\(uv\)/.test(Built.quick) && /mp_key_part/.test(Built.quick), "start-up shader also knows Signal's cards, dots and light");
 	}

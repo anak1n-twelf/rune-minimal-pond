@@ -452,7 +452,7 @@ module.exports = plugin.defineWindow((ctx) => {
 					ui.row({ align: "center" }, [
 						ui.iconButton({
 							key: TITLEBAR_KEY,
-							icon: "photo",
+							icon: "pond",
 							variant: "ghost",
 							color: "icon-weak",
 							label: t("plugin.title"),
@@ -546,13 +546,20 @@ module.exports = plugin.defineWindow((ctx) => {
 		},
 	});
 
+	// For any plugin that shows pictures: the mark that tells the shader to leave them alone.
+	try {
+		ctx.GetService("Contracts").Provide("minimal-pond.pictures", { v: 1, wgsl: require("./shader").STAMP });
+	} catch (_e) {
+		// An older host: pictures are told by their colours alone.
+	}
+
 	ctx.AddPopover({ id: POPOVER_ID, width: 348, render: mpUi.panel });
 
 	ctx.AddSettingsPage({
 		id: SETTINGS_PAGE,
 		title: t("plugin.title"),
 		description: t("plugin.description"),
-		icon: "photo",
+		icon: "pond",
 		entries: mpUi.entries(),
 		render: mpUi.settings,
 	});
@@ -703,11 +710,36 @@ module.exports = plugin.defineWindow((ctx) => {
 	} catch (e) {
 		// the poll below still asks, when the host has sessions at all
 	}
+	// How high the composer reaches over a panel at full screen, for its own strength there. OpenCode does not tell: it
+	// is 87.5 pt and 23 more for each line, and a line holds about 100 letters.
+	let composer = null;
+	function applyDock() {
+		if (disposed) {
+			return;
+		}
+		let dock = 0;
+		try {
+			if (composer !== null && composer.Active() === true) {
+				const lines = String(composer.Text() || "").split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 100)), 0);
+				dock = 87.5 + 23 * Math.min(7, lines);
+			}
+		} catch (e) {
+			dock = 0;
+		}
+		effect.setDock(dock);
+	}
+	try {
+		composer = ctx.GetService("Composer") || null;
+		composer.TextChanged.Connect(applyDock);
+	} catch (e) {
+		// the poll below still asks, when the host has a composer at all
+	}
 	prefs.Changed.Connect(applyReduce);
 	task.spawn(async () => {
 		while (!disposed) {
 			routeChanged();
 			applyAsking();
+			applyDock();
 			await task.wait(0.25);
 		}
 	});

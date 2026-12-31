@@ -87,6 +87,7 @@ M.create = function (ctx, prefs, activeFn, onWallpaperChanged, wallCache, routeD
 		entering: false, // a new-session screen has just opened (see enter)
 		enteredAt: 0,
 		preview: false, // one of the plugin's menus, with its wallpaper preview, is showing
+		dock: 0, // how far the composer's top is from the window's foot, in points (0 = no composer)
 		asking: false, // the session on screen waits for an answer (a question or a permission)
 		logoHere: false, // the new-session screen is showing: the only place with the logo
 		reduce: 0, // 0..1: how much the wallpaper fades while Settings or a dialog is open
@@ -221,7 +222,7 @@ M.create = function (ctx, prefs, activeFn, onWallpaperChanged, wallCache, routeD
 		if (light !== null) {
 			light.art = state.art !== null;
 		}
-		return Shader.uniformValues(state.texture !== null ? prefs.Get() : barePrefs(light !== null), painting(), state.small !== null, state.side, state.reduce, state.logoHere, state.preview || (backdrop !== null && backdrop.preview()), state.animated, state.entering, state.page, light, state.asking);
+		return Shader.uniformValues(state.texture !== null ? prefs.Get() : barePrefs(light !== null), painting(), state.small !== null, state.side, state.reduce, state.logoHere, state.preview || (backdrop !== null && backdrop.preview()), state.animated, state.entering, state.page, light, state.asking, state.dock);
 	}
 
 	function syncUniforms() {
@@ -439,6 +440,13 @@ M.create = function (ctx, prefs, activeFn, onWallpaperChanged, wallCache, routeD
 		const v = value === true;
 		if (v !== state.page) {
 			state.page = v;
+			syncUniforms();
+		}
+	}
+
+	function setDock(value) {
+		if (value !== state.dock) {
+			state.dock = value;
 			syncUniforms();
 		}
 	}
@@ -1124,6 +1132,7 @@ M.create = function (ctx, prefs, activeFn, onWallpaperChanged, wallCache, routeD
 		setAnimated: setAnimated,
 		setPage: setPage,
 		setAsking: setAsking,
+		setDock: setDock,
 		enter: enter,
 		drawing: drawing,
 		dispose: dispose,

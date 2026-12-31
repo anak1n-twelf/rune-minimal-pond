@@ -54,6 +54,7 @@ function load(opts) {
 		setSide() {},
 		setPage() {},
 		setAsking() {},
+		setDock() {},
 		setReduce() {},
 		texturePath: () => "",
 		setLogoHere() {},
@@ -237,7 +238,7 @@ const button = holder.children[0];
 ok(button.name === "iconButton", "titlebar slot renders an iconButton");
 const spec = button.props;
 ok(spec.key === "mp-titlebar-button", "titlebar icon key");
-ok(spec.icon === "photo" && spec.variant === "ghost", "titlebar icon is a plain ghost photo icon");
+ok(spec.icon === "pond" && spec.variant === "ghost", "titlebar icon is a plain ghost button with the plugin's icon");
 ok(spec.color === "icon-weak" && spec.pressed === undefined && spec.expanded === undefined && spec.border === undefined && spec.fill === undefined, "titlebar icon has the quiet icon color and no pressed, expanded, border or fill");
 ok(spec.label === "plugin.title" && spec.help === "plugin.title", "titlebar icon label and help");
 ok(spec.keybind === "minimal-pond.toggle", "titlebar icon keybind is the toggle command id");

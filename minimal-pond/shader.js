@@ -1,4 +1,7 @@
 // Window shader source and its live uniform block for Minimal Pond.
+// The full shader is close to the most the graphics driver can compile: one more loop, or a little more work inside the loop
+// of 32 probes, and it fails with "Not enough memory" and the stand-in stays for good. After any change, wait for
+// "window shader ready" in the app, one window at a time: the tests cannot see it.
 // The uniform layout is documented at the top of WGSL and mirrored by uniformValues().
 
 const Prefs = require("./prefs");
@@ -32,7 +35,7 @@ function lightAmount(prefs) {
 }
 
 // reduce: 0..1, how much the wallpaper fades right now (Settings or a dialog open, from prefs).
-function uniformValues(prefs, active, small, sideWidth, reduce, logoHere, preview, animated, entering, page, light, asking) {
+function uniformValues(prefs, active, small, sideWidth, reduce, logoHere, preview, animated, entering, page, light, asking, dock) {
 	const out = [];
 	for (let i = 0; i < UNIFORM_FLOATS; i += 1) {
 		out.push(0);
@@ -85,7 +88,8 @@ function uniformValues(prefs, active, small, sideWidth, reduce, logoHere, previe
 	out[51] = entering === true ? 1 : 0;
 	out[52] = page === true ? 1 : 0;
 	out[53] = logo.pages / 100;
-	out[62] = asking === true ? 1 : 0;
+	// While nothing waits for an answer the same number holds how high the composer reaches over a full-screen panel.
+	out[62] = asking === true ? 1 : -Math.max(0, Prefs.toNumber(dock) ?? 0);
 	out[63] = logo.adapt / 100;
 	out[49] = Prefs.CARD_BLUR;
 	const keepK = 1 - Prefs.clamp(Prefs.toNumber(reduce) ?? 0, 0, 1);
@@ -122,7 +126,8 @@ const SOURCE = `
 //   48 wallpaper preview on screen (0/1)   49 blur behind cards (logical pt, 0..40)
 //   50 Home or new-session screen showing (0/1)   51 new-session screen fading in (0/1)
 //   52 web page showing in the right panel (0/1)   53 wallpaper through web pages (0..1)
-//   62 the session on screen waits for an answer (0/1): its card stands above the composer
+//   62 1 = the session on screen waits for an answer: its card stands above the composer. 0 or less: how far the
+//      composer's top is from the window's foot, in points and negative (see mp_dock)
 //   63 how much the composer's glass adapts to the wallpaper behind it (0..1)
 //   8..30 six background tokens as straight sRGB triples:
 //     8..10  background-bg-deep       (sidebar, title bar, window ground / gaps)
@@ -582,6 +587,7 @@ fn mp_in_tray(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>) -> b
     }
     return false;
 }
+
 // The tray wears the composer's glass, so it takes the composer's fill as well: light text keeps its colour.
 fn mp_tray_fill(c: vec3<f32>) -> vec3<f32> {
     return c + (mp_layer1() - mp_base()) * (vec3<f32>(1.0, 1.0, 1.0) - c);
@@ -653,7 +659,8 @@ fn mp_in_table(c0: vec3<f32>, uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt:
         let at = start + vec2<f32>(0.0, f32(i - 3) * 1.5 * uvPt.y);
         if (at.y > hi.y) { return false; }
         let p = mp_over_deep(rune_sample_srgb(mp_texel(at, lo, hi)));
-        if (p.g < mp_base().g * 0.8) { return false; }
+        // A pill's shadow over the composer is lighter than a menu's, but no message has any.
+        if (p.g < mp_base().g * 0.9) { return false; }
         // On a message its shadow does not get that dark, but then the message comes between the menu and the page.
         if (mp_near(p, mp_layer1())) { message = false; }
         if (mp_near(p, mp_layer2())) { message = true; }
@@ -668,7 +675,8 @@ fn mp_in_table(c0: vec3<f32>, uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt:
 }
 
 // A field or a pressed button inside a menu or the composer (layer 02, or a tint, on layer 01)? The first plain
-// surface above and below says so: in the chat that surface is the page. shade is the scrim over that surface, 1 = none.
+// surface above and below says so: in the chat that surface is the page. Asked only of what is lighter than the page: the
+// rest is the shadow between a pill and the composer under it. shade is the scrim over that surface, 1 = none.
 fn mp_in_field(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>, shade: f32) -> bool {
     // 1 = the menu, -1 = the page, 0 = nothing plain yet; x above, y below, nearest first.
     var hit = vec2<f32>(0.0, 0.0);
@@ -708,6 +716,87 @@ fn mp_viewer(lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>, keep: f32) -> f32 {
     }
     if (most - least > 0.006 || most > mp_layer1().g + 0.004) { return 0.0; }
     return smoothstep(0.3, 0.7, (least - around) / max(mp_layer1().g - around, 0.001));
+}
+
+// The right panel at full screen. OpenCode floats the composer and its menus over it, frosting what lies behind, so any
+// colour can stand anywhere and none tells a surface: every rule that chose pixels by colour left ragged patches there.
+// Here nothing is chosen. The wallpaper lies over the whole panel and gives way little by little: darker with each
+// shadow, gone under what is bright. Its strength on this pixel, or -1 anywhere else.
+// OpenCode slides the panel in and leaves the part it has not reached yet bare, a black band on the right for a third of
+// a second. Bare ground that is flat all around is that band (a shadow only passes through the colour): it comes back as
+// the panel itself, told by 2 more than the strength.
+// The composer over a full-screen panel: 720 pt wide, in the middle, its foot 20.0 pt over the window's. The plugin tells
+// how high it reaches, from its lines. 0..1; the top comes in softly, as attachments make it higher than its lines say.
+fn mp_dock(p: vec2<f32>, size: vec2<f32>) -> f32 {
+    let wide = rune_param(7u);
+    let high = -rune_param(62u) - 20.0;
+    if (high < 40.0) { return 0.0; }
+    let half = vec2<f32>(min(720.0, wide - 24.0), high) * 0.5;
+    let q = abs(p - vec2<f32>(size.x - 7.5 - wide * 0.5, size.y - 20.0 - half.y)) - half + vec2<f32>(10.0, 10.0);
+    let away = length(max(q, vec2<f32>(0.0, 0.0))) - 10.0;
+    let top = p.y - (size.y - 20.0 - high);
+    return (1.0 - smoothstep(-1.0, 0.0, away)) * smoothstep(0.0, 16.0, top);
+}
+fn mp_open(c0: vec3<f32>, uv: vec2<f32>, uvPt: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>) -> f32 {
+    let wide = rune_param(7u);
+    let size = vec2<f32>(1.0, 1.0) / uvPt;
+    // Full screen: beside it there is no room for the chat, only for the sessions' list.
+    if (wide < 700.0 || size.x - wide > 340.0 || rune_param(52u) > 0.5) { return -1.0; }
+    // The window's frame under the panel, where the composer's shadow falls: some of its steps are the composer's own
+    // colour, and came out with its glass in ragged dots. All of it is frame, told by 4 more than the strength.
+    if (uv.y * size.y > size.y - 7.5 && uv.x * size.x > size.x - 7.5 - wide) { return 4.0 + rune_param(1u); }
+    let mid = vec2<f32>(size.x - 7.5 - wide * 0.5, (size.y + 37.5) * 0.5);
+    let past = abs(uv * size - mid) - vec2<f32>(wide * 0.5, (size.y - 52.5) * 0.5) + vec2<f32>(10.0, 10.0);
+    if (length(max(past, vec2<f32>(0.0, 0.0))) > 10.0) { return -1.0; }
+    if (mp_near(c0, mp_deep())) {
+        var flat = true;
+        for (var i: i32 = 0; i < 4; i = i + 1) {
+            let o = vec2<f32>(select(-1.0, 1.0, i % 2 == 0), select(-1.0, 1.0, i > 1)) * 5.0 * uvPt;
+            let there = mp_over_deep(rune_sample_srgb(clamp(uv + o, lo, hi)));
+            // Across the band's edge there is the panel.
+            flat = flat && (mp_near(there, mp_deep()) || there.g >= mp_base().g - 0.004);
+        }
+        if (flat) { return 2.0 + rune_param(11u); }
+    }
+    let base = mp_base();
+    let over = c0 - base;
+    let shade = clamp((c0.r + c0.g + c0.b) / max(base.r + base.g + base.b, 0.001), 0.0, 1.0);
+    // The composer has its own slider here too.
+    let strength = mix(rune_param(11u), rune_param(3u), mp_dock(uv * size, size));
+    return strength * shade * (1.0 - smoothstep(0.15, 0.7, max(over.r, max(over.g, over.b))));
+}
+fn mp_open_paint(own: vec3<f32>, open: f32, uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>) -> vec4<f32> {
+    let c0 = select(select(own, mp_base(), open > 1.5), mp_deep(), open > 3.5);
+    let k = open - select(0.0, 2.0, open > 1.5) - select(0.0, 2.0, open > 3.5);
+    let blur = max(rune_param(4u), 0.0);
+    let soft = smoothstep(6.0, 16.0, blur) * clamp(rune_param(6u), 0.0, 1.0);
+    let frost = mp_matte(blur);
+    let wp = mp_frost(mp_wall_blur(uv, lo, hi, uvPt * max(blur, 0.01), soft), frost, clamp(rune_param(5u), 0.0, 1.0));
+    let size = vec2<f32>(1.0, 1.0) / uvPt;
+    let back = mp_adapt(wp, k, rune_param(63u) * mp_dock(uv * size, size)) + mp_satin(frost, 0.0, k, floor(uv * u_rune.pixel_size));
+    let one = vec3<f32>(1.0, 1.0, 1.0);
+    return rune_from_srgb(vec4<f32>(clamp(c0 + (one - c0) * back, vec3<f32>(0.0, 0.0, 0.0), one), 1.0));
+}
+
+// A picture's own mark, which its plugin puts on it (see STAMP): the last two bits of its colours count 0 1 2 3 from one
+// column to the next, two steps on in each row, green and red one and two ahead. Nothing else in the window does, and a
+// picture's own colours, which may be any surface's, have no part in it. Asked towards each corner, for the borders.
+fn mp_bits(c: vec3<f32>) -> vec3<i32> { return vec3<i32>(floor(c * 255.0 + vec3<f32>(0.5, 0.5, 0.5))) & vec3<i32>(3, 3, 3); }
+fn mp_stamped(c0: vec3<f32>, uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>) -> bool {
+    let own = mp_bits(c0);
+    if (((own.g - own.b) & 3) != 1 || ((own.r - own.b) & 3) != 2) { return false; }
+    for (var corner: i32 = 0; corner < 4; corner = corner + 1) {
+        let dir = vec2<i32>(select(1, -1, corner % 2 == 1), select(1, -1, corner > 1));
+        var all = true;
+        for (var i: i32 = 1; i < 4; i = i + 1) {
+            let d = dir * vec2<i32>(i % 2, i / 2);
+            let there = mp_bits(rune_sample_srgb(clamp(uv + vec2<f32>(d) * 2.0 * lo, lo, hi)).rgb);
+            let code = (own.b + d.x + 2 * d.y) & 3;
+            if (there.b != code || there.g != ((code + 1) & 3) || there.r != ((code + 2) & 3)) { all = false; break; }
+        }
+        if (all) { return true; }
+    }
+    return false;
 }
 
 // QUICK-END (the stand-in shader uses everything above this line)
@@ -883,6 +972,25 @@ fn mp_in_sidebar(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>, k
     return false;
 }
 
+// On a hovered or chosen card that lies on the bare ground (a bot in the sidebar)? Its fill is the ground lifted, a colour
+// no other surface has when lifted, but in the middle of a tall card there is no ground within reach of the rings, and a
+// picture on it breaks the even colour: it was taken for a photo and left opaque, in columns. So look up and down, past
+// the picture. A dark photo in the chat meets the chat first. One match alone may be a pixel of the picture.
+fn mp_on_ground(uv: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, uvPt: vec2<f32>) -> bool {
+    var ground = vec2<f32>(0.0, 0.0); // x above, y below
+    var other = vec2<f32>(0.0, 0.0);
+    for (var i: i32 = 2; i < 82; i = i + 1) {
+        let me = select(vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0), i % 2 == 1);
+        if (dot(ground, me) > 1.5) { continue; }
+        let at = uv + vec2<f32>(0.0, uvPt.y * 4.0 * f32(i / 2) * (me.y - me.x));
+        let v = mp_vote(mp_over_deep(rune_sample_srgb(mp_texel(at, lo, hi))), mp_keep);
+        ground += me * v.x;
+        other += me * (v.y + v.z);
+        if (dot(other, me) > 2.5) { return false; }
+    }
+    return min(ground.x, ground.y) > 1.5;
+}
+
 // The host fades a new session in (about 0.3 s): its composer and logo go in a straight line from
 // the page's colour to their own, so for a moment they match no known colour. Told apart by shape:
 //   x = 1 composer (the same colour goes on 230 pt to one side, wider than any card)
@@ -928,6 +1036,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let dots = mp_key_part(mp_flat(raw));
     let c0 = mp_over_deep(raw);
     let enabled = rune_param(0u);
+    if (keep > 0.999 && mp_stamped(c0, uv, lo, hi)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     let viewer = mp_viewer(lo, hi, u_rune.scale / u_rune.pixel_size, keep);
     let shut = 1.0 - viewer;
     let kd = rune_param(1u) * shut;
@@ -940,6 +1049,8 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     }
     if (keep > 0.999 && mp_is_matte(c0) && mp_matte_on(uv, lo, hi, vec2<f32>(u_rune.scale / u_rune.pixel_size.x, 0.0)) && mp_matte_on(uv, lo, hi, vec2<f32>(0.0, u_rune.scale / u_rune.pixel_size.y))) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     if (rune_param(48u) > 0.5 && mp_in_panel(uv, lo, hi, u_rune.scale / u_rune.pixel_size)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
+    let open = mp_open(c0, uv, u_rune.scale / u_rune.pixel_size, lo, hi);
+    if (open >= 0.0 && mp_key_part(mp_flat(raw)) <= 0.0) { return mp_open_paint(c0, open, uv, lo, hi, u_rune.scale / u_rune.pixel_size); }
     let textOn = rune_param(47u) > 0.5;
     let textUser = vec3<f32>(rune_param(42u), rune_param(43u), rune_param(44u));
     let textA = select(0.0, mp_text_cov(c0), textOn);
@@ -1120,6 +1231,15 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
         // They take the wallpaper all alike, so no square shows a second one inside it.
         if (rune_param(50u) > 0.5 && hiC - loC < 0.06 && g0.hue + g1.hue < 1.0) { solid = false; }
         if (!solid && rune_param(48u) > 0.5) { solid = mp_in_preview(uv, lo, hi, uvPt); }
+        // A picture on the sidebar (a bot's face) stays as drawn up to its edge: the ground nearby made its rim pass for
+        // text, and the wallpaper came through in patches. Letters and icons are thin, and of an even grey where they are not.
+        if (cls == 0 && !isText && !isLogo && dots <= 0.0 && hiC > 0.18 * keep && hiC - loC > 0.0175 * keep && mp_count(v0) < 0.5 && g0.tint < 2.5 && mp_tint(c0, keep) < 0.5) { solid = true; }
+        // A marked card on the sidebar is one sheet of the sidebar's glass, up to the edge of the picture on it.
+        if (side == 0 && cCls < 0 && !smoked && (solid || cls != 0) && g0.flat_ >= 2.0 && mp_lift(c0, mp_deep() * keep) && mp_on_ground(uv, lo, hi, uvPt)) {
+            cls = 0;
+            lit = select(0.0, 1.0, keep > 0.999);
+            solid = false;
+        }
         // A picture BetterUI framed (or a video inside its player): the matte on both sides of this
         // row means the wallpaper must not show through, whatever the pixels look like.
         if (!solid && keep > 0.999 && cCls < 0 && !smoked && mp_media_guard(uv, lo, hi, vec2<f32>(uvPt.x, 0.0))) {
@@ -1230,7 +1350,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     }
     // A field or a pressed button inside a menu or the composer (layer 02 on layer 01) belongs to
     // it: see mp_in_field.
-    if (cls == 1 && !table && !onMessage && side != 2 && abs(kb - kl) > 0.001 && !isLogo && !isText && g0.bare + g1.bare < 1.0) {
+    if (cls == 1 && !table && !onMessage && side != 2 && abs(kb - kl) > 0.001 && !isLogo && !isText && g0.bare + g1.bare < 1.0 && c0.g > (mp_base().g + 0.016) * select(1.0, keep, lit < 0.5)) {
         if (mp_in_field(uv, lo, hi, uvPt, select(1.0, keep, lit < 0.5))) { cls = 2; k = kl; }
     }
     // The queued messages follow the composer they stand on.
@@ -1290,6 +1410,9 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let c0 = mp_over_deep(raw);
     if (keep > 0.999 && mp_is_matte(c0) && mp_matte_on(uv, lo, hi, vec2<f32>(u_rune.scale / u_rune.pixel_size.x, 0.0)) && mp_matte_on(uv, lo, hi, vec2<f32>(0.0, u_rune.scale / u_rune.pixel_size.y))) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
     if (rune_param(48u) > 0.5 && mp_in_panel(uv, lo, hi, u_rune.scale / u_rune.pixel_size)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
+    if (keep > 0.999 && mp_stamped(c0, uv, lo, hi)) { return rune_from_srgb(vec4<f32>(c0, 1.0)); }
+    let open = mp_open(c0, uv, u_rune.scale / u_rune.pixel_size, lo, hi);
+    if (open >= 0.0 && mp_key_part(mp_flat(raw)) <= 0.0) { return mp_open_paint(c0, open, uv, lo, hi, u_rune.scale / u_rune.pixel_size); }
     let inkA = mp_key_part(mp_flat(raw));
     let ink = mp_unpack(rune_param(60u));
     let viewer = mp_viewer(lo, hi, u_rune.scale / u_rune.pixel_size, keep);
@@ -1320,7 +1443,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     }
     // Fields and pressed buttons of a menu or the composer take its glass here too, not the chat's: without this the
     // photo stood out in the model picker's search box and chosen row until the full shader was ready.
-    if (k > 0.0001 && v.x + v.z < 0.5 && !smoked && !mp_near(c0, mp_base()) && mp_in_field(uv, lo, hi, u_rune.scale / u_rune.pixel_size, select(1.0, keep, v.w < 0.5))) {
+    if (k > 0.0001 && v.x + v.z < 0.5 && !smoked && c0.g > (mp_base().g + 0.016) * select(1.0, keep, v.w < 0.5) && mp_in_field(uv, lo, hi, u_rune.scale / u_rune.pixel_size, select(1.0, keep, v.w < 0.5))) {
         v = vec4<f32>(0.0, 0.0, 1.0, v.w);
         k = rune_param(3u);
     }
@@ -1379,7 +1502,6 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
             k = rune_param(2u) * clamp(rune_param(41u), 0.0, 1.0) * select(1.0, keep, keep < 0.999);
         }
     }
-    k = k * shut;
     if (k <= 0.0001) { return rune_from_srgb(vec4<f32>(mix(cb, ink, inkA), 1.0)); }
     var wp = mp_wall(uv, lo, hi);
     var frost = 0.0;
@@ -1423,12 +1545,28 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
 
 // Both shaders with the light another plugin draws: WGSL that defines mp_light(uv) and may use mp_unpack,
 // mp_grain, mp_haze, mp_cover, rune_param and rune_tex2/3. Without one the page has no light.
+// The mark of a picture, for the plugin that draws it: see mp_stamped. No colour moves more than three steps of 255.
+const STAMP = `
+@fragment
+fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
+    let raw = rune_sample(in.uv);
+    if (raw.a < 0.999) { return raw; }
+    let at = vec2<i32>(floor(in.pos.xy));
+    let code = vec3<i32>(2, 1, 0) + vec3<i32>(1, 1, 1) * (at.x + 2 * at.y);
+    let c = vec3<i32>(floor(rune_to_srgb(raw).rgb * 255.0 + vec3<f32>(0.5, 0.5, 0.5)));
+    // The nearest colour with these last two bits.
+    let near = c + ((code - c + vec3<i32>(1, 1, 1)) & vec3<i32>(3, 3, 3)) - vec3<i32>(1, 1, 1);
+    let kept = near + select(vec3<i32>(0, 0, 0), vec3<i32>(4, 4, 4), near < vec3<i32>(0, 0, 0)) - select(vec3<i32>(0, 0, 0), vec3<i32>(4, 4, 4), near > vec3<i32>(255, 255, 255));
+    return rune_from_srgb(vec4<f32>(vec3<f32>(kept) / 255.0, 1.0));
+}
+`;
+
 const NO_LIGHT = "fn mp_light(uv: vec2<f32>) -> vec3<f32> { return vec3<f32>(0.0, 0.0, 0.0); }";
 function build(light) {
 	const code = typeof light === "string" && light !== "" ? light : NO_LIGHT;
-	// The host takes 64 KiB at most and the light needs its share: our comments stay here.
-	const put = (source) => source.replace(/^[ \t]*\/\/ (?!LIGHT$).*\n/gm, "").split("// LIGHT\n").join(code + "\n");
+	// The host takes 64 KiB at most and the light needs its share: our comments and indents stay here.
+	const put = (source) => source.replace(/^[ \t]*\/\/ (?!LIGHT$).*\n/gm, "").split("// LIGHT\n").join(code + "\n").replace(/^[ \t]+/gm, "");
 	return { full: put(SOURCE), quick: put(QUICK_SOURCE) };
 }
 
-module.exports = { build, uniformValues, lightAmount, UNIFORM_FLOATS };
+module.exports = { STAMP, build, uniformValues, lightAmount, UNIFORM_FLOATS };
